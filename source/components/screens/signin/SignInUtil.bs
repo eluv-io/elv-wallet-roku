@@ -36,6 +36,12 @@ namespace SignInUtil
     ' and likewise for an OpenID endpoint. Nothing parses the string.
     function getLoginProvider(property) as string
         loginSettings = property?.login?.settings
+
+        ' [provider_id] already bakes in the provider and its qualifier. It's being rolled
+        ' out gradually, so a missing one means "unknown", not "ory" - derive it ourselves
+        ' below. Once every Property has one, the rest of this function can go.
+        if strNotEmpty(loginSettings?.provider_id) then return loginSettings.provider_id
+
         if loginSettings?.use_auth0 = true and strNotEmpty(loginSettings?.auth0_domain)
             return `auth0_${loginSettings.auth0_domain}`
         else if loginSettings?.use_openid = true and strNotEmpty(loginSettings?.openid_endpoint)
