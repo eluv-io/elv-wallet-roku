@@ -30,12 +30,17 @@ namespace SignInUtil
         router()@.show({ view: nextView })
     end sub
 
+    ' An opaque string identifying what a Property authenticates against. Two Properties
+    ' share a session only if their strings match exactly, so the domain/endpoint is part
+    ' of it: an auth0 session is only valid for Properties pointing at the same tenant,
+    ' and likewise for an OpenID endpoint. Nothing parses the string.
     function getLoginProvider(property) as string
         loginSettings = property?.login?.settings
-        if loginSettings?.use_auth0 = true
+        if loginSettings?.use_auth0 = true and strNotEmpty(loginSettings?.auth0_domain)
             return `auth0_${loginSettings.auth0_domain}`
-        else
-            return "ory"
+        else if loginSettings?.use_openid = true and strNotEmpty(loginSettings?.openid_endpoint)
+            return `openid_${loginSettings.openid_endpoint}`
         end if
+        return "ory"
     end function
 end namespace

@@ -248,7 +248,7 @@ sub onPropertySelected()
         if loginProvider = "ory"
             signIn = CreateObject("roSGNode", "SignInSelector")
         else
-            ' Don't offer manual sign-in for auth0
+            ' Don't offer manual sign-in for auth0 / OpenID
             signIn = CreateObject("roSGNode", "QrSignIn")
         end if
         signIn.property = property

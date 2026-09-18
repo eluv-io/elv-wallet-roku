@@ -51,7 +51,7 @@ sub fetchProperty()
             view.property = property
             router()@.show({ view: view })
         else if SignInUtil.getLoginProvider(property) <> "ory"
-            ' Don't offer manual sign-in for auth0
+            ' Don't offer manual sign-in for auth0 / OpenID
             m.manualSignInButton.visible = false
         end if
     end sub)
