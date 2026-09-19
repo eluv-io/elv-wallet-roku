@@ -99,7 +99,7 @@ function GetActivationData(property) as object
     loginProvider = SignInUtil.getLoginProvider(property)
     baseUrl = stores.fabricConfigStore()@.getAuthdBaseUrl()
     deviceInfo = createObject("roDeviceInfo")
-    dest = Env.walletUrl()
+    dest = tvLoginUrl(property)
     dest += `?action=login&mode=login&response=code&source=code`
     dest += `&pid=${property.id}`
     ' TODO: veryify that this is different across devices
@@ -119,6 +119,15 @@ function GetActivationData(property) as object
         activationData.loginProvider = context.loginProvider
         return activationData
     end function).toPromise()
+end function
+
+' The URL of the login page the QR code points at. A Property can be served from its own
+' domain, in which case its login page lives there and not on the generic wallet.
+function tvLoginUrl(property) as string
+    customDomain = property?.domain?.tv_login_custom_domain
+    if strNullOrEmpty(customDomain) then return Env.walletUrl()
+    if customDomain.startsWith("http") then return customDomain
+    return `https://${customDomain}`
 end function
 
 function sha512(input as string) as string
