@@ -236,6 +236,12 @@ function shouldHideSection(section)
 
     if section.display.hide_on_tv = true then return true
 
+    ' Set in Creator Studio's section "Visibility" dropdown. Not a permission,
+    ' so it doesn't trickle down to items - containers check each subsection below.
+    isLoggedIn = strNotEmpty(stores.tokenStore().fabricToken)
+    if section.visibility = "authenticated" and not isLoggedIn then return true
+    if section.visibility = "unauthenticated" and isLoggedIn then return true
+
     if isContainerWithNoVisibleSubsections(section) then return true
 
     if section.type = "hero"
