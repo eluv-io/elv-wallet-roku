@@ -33,3 +33,4 @@ uri_resolution_autosub=$$RES$$,SD,HD,FHD
 
 # Required for roku certification process
 supports_input_launch=1
+rsg_version=1.3
