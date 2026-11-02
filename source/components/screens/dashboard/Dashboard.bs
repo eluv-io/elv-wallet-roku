@@ -21,6 +21,8 @@ sub onTabSelected()
     nextTabName = m.sideNav.selectedTab
     if m.lastSelectedTab <> nextTabName
         m.lastSelectedTab = nextTabName
+        previousTab = m.tabContainer.getChild(0)
+        if previousTab <> invalid then previousTab.tabHidden = true
         m.tabContainer.removeChildIndex(0)
 
         cachedTab = m.tabCache[nextTabName]

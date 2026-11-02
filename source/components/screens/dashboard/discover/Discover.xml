@@ -2,6 +2,10 @@
 <component name="Discover" extends="BaseView" initialFocus="rowList">
     <children>
         <ImageFader id="bgImage" width="1920" height="1080" />
+        <!-- The focused Property's promo video. Covers bgImage only once it's actually playing. -->
+        <BackgroundVideo id="bgVideo" width="1920" height="1080" />
+        <!-- Only start the video once focus has settled on a Property, not on every card scrolled past -->
+        <Timer id="bgVideoTimer" duration="1.2" />
         <!-- Scrims over the hero image, so the logo/text/rows stay readable -->
         <Group id="scrims">
             <Poster

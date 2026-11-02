@@ -2,5 +2,8 @@
 <component name="BaseView" extends="Group">
     <interface>
         <function name="onTabShown" />
+        <!-- Set by Dashboard on the tab it's switching away from. A field rather than a function,
+             since nothing else tells a tab it was detached. -->
+        <field id="tabHidden" type="boolean" alwaysNotify="true" onChange="onTabHidden" />
     </interface>
 </component>

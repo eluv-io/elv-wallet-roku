@@ -3,6 +3,7 @@ import "pkg:/components/utils/UrlUtil.bs"
 import "pkg:/components/screens/signin/SignInUtil.bs"
 import "pkg:/components/stores/stores.bs"
 import "pkg:/components/utils/str.bs"
+import "pkg:/components/utils/Time.bs"
 
 ' Card art is 2:3. 1080p pixels are 2x Android's dp, so these are its 120x180dp cards.
 const CARD_WIDTH = 240
@@ -35,6 +36,9 @@ sub init()
     m.logoText = m.top.findNode("logoText")
     m.heroDescription = m.top.findNode("heroDescription")
     m.bgImage = m.top.findNode("bgImage")
+    m.bgVideo = m.top.findNode("bgVideo")
+    m.bgVideoTimer = m.top.findNode("bgVideoTimer")
+    observe(m.bgVideoTimer, "fire", onBgVideoTimerFired)
     m.scrims = m.top.findNode("scrims")
     m.rowsFade = m.top.findNode("rowsFade")
 
@@ -96,6 +100,13 @@ end sub
 
 sub onResume()
     onParentTranslationChanged()
+    updateBgVideoActive()
+end sub
+
+' Losing focus doesn't mean we're off screen (it could just be the side nav), so check once the
+' router / Dashboard is done moving views around.
+sub onPause()
+    time.setTimer(updateBgVideoActive, 0.1)
 end sub
 
 ' Re-fetch when the user tabs back in. Profile can change what Discover should show without
@@ -103,6 +114,26 @@ end sub
 ' observe, so a fetch per visit is the only way to catch it.
 sub onTabShown(_ = invalid)
     stores.propertyStore()@.fetchDiscover()
+    updateBgVideoActive()
+end sub
+
+sub onTabHidden()
+    m.bgVideo.active = false
+end sub
+
+' Discover is a Dashboard tab, so its own [visible] doesn't change when another screen covers the
+' Dashboard. The router detaches the Dashboard instead, so walk up to the Scene.
+sub updateBgVideoActive()
+    node = m.top
+    onScreen = false
+    while node <> invalid and node.visible
+        if node.isSubtype("Scene")
+            onScreen = true
+            exit while
+        end if
+        node = node.getParent()
+    end while
+    m.bgVideo.active = onScreen
 end sub
 
 sub onParentTranslationChanged()
@@ -112,6 +143,7 @@ sub onParentTranslationChanged()
     ' Give the background and its scrims negative translation to make sure they start
     ' at the global x=0, even though the parent is translated to clear the side nav.
     m.bgImage.translation = [-offset, 0]
+    m.bgVideo.translation = [-offset, 0]
     m.scrims.translation = [-offset, 0]
     m.rowsFade.translation = [-offset, 1080 - m.rowsFade.height]
 
@@ -200,6 +232,11 @@ sub showHeroInfo(property)
 
     bgImageLink = property.image_tv ?? property.main_page?.layout?.background_image
     m.bgImage@.changeImage(UrlUtil.imageLinkToUrl(bgImageLink, m.bgImage.height))
+    ' Back to the image straight away, the new Property's video starts once focus settles.
+    m.bgVideo.link = {}
+    m.bgVideoProperty = property
+    m.bgVideoTimer.control = "stop"
+    if property.main_page_background_video_tv <> invalid then m.bgVideoTimer.control = "start"
 
     logoLink = property.tv_header_logo ?? property.header_logo
     logoUrl = UrlUtil.imageLinkToUrl(logoLink, LOGO_HEIGHT)
@@ -218,6 +255,10 @@ sub showHeroInfo(property)
     end if
 
     m.heroDescription.text = property.main_page_description ?? ""
+end sub
+
+sub onBgVideoTimerFired()
+    m.bgVideo.link = m.bgVideoProperty?.main_page_background_video_tv ?? {}
 end sub
 
 ' Shrink the logo to the bitmap's real width, or a narrow logo ends up centered
