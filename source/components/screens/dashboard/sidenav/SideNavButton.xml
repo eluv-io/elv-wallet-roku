@@ -16,16 +16,10 @@
         <field id="mode" type="string" value="collapsed" onChange="onModeChanged" />
     </interface>
     <children>
-        <Poster id="bg" uri="pkg:/images/rounded/$$RES$$.9.png" />
-        <LayoutGroup
-            id="content"
-            layoutDirection="horiz"
-            vertAlignment="center"
-        >
-            <Spacer id="contentStartPadding" width="51" />
-            <Poster id="icon" width="34" height="34" blendColor="#FFFFFF" />
-            <Spacer width="32" />
-            <TvLabel id="label" fontStyle="body_32" />
-        </LayoutGroup>
+        <!-- Inset so it's a circle while collapsed, and a pill once the item widens -->
+        <Poster id="bg" uri="pkg:/images/nav_rail_pill.9.png" translation="[8, 0]" height="96" />
+        <!-- 34px glyph centred in a 48px icon slot -->
+        <Poster id="icon" translation="[39, 31]" width="34" height="34" blendColor="#FFFFFF" />
+        <TvLabel id="label" fontStyle="28_regular" translation="[100, 0]" height="96" vertAlign="center" />
     </children>
 </component>

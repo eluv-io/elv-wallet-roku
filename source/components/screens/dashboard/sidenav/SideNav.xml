@@ -1,15 +1,49 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Geometry and colors match the tvOS NavRail (tvOS points are 1:1 with FHD pixels):
+     24px padding around 112px wide items, so the collapsed rail's edge is at 160. -->
 <component name="SideNav" extends="Group">
     <interface>
         <field id="drawerOpen" type="boolean" value="false" onChange="onDrawerStateChanged" />
-        <field id="collapsedSize" type="integer" onChange="onCollapsedSizeChanged" />
+        <!-- How far the Dashboard insets tab content. Not used by the rail itself. -->
+        <field id="collapsedSize" type="integer" />
         <field id="selectedTab" type="string" alwaysNotify="true" />
     </interface>
     <children>
-        <!-- Fullscreen shade to draw behind side nav when drawer is open -->
-        <Rectangle id="shade" width="1920" height="1080" color="#000000AA" opacity="0" />
-        <!-- Background for the side nav content -->
-        <Rectangle id="scrim" height="1080" color="#00000088" />
-        <FocusableLayoutGroup id="buttonContainer" layoutDirection="vert" />
+        <!-- Darkens the content while the drawer is open, so its labels read against artwork -->
+        <Poster
+            id="shade"
+            width="1920"
+            height="1080"
+            uri="pkg:/images/nav_rail_shade.png"
+            loadDisplayMode="scaleToFill"
+            opacity="0"
+        />
+        <!-- Scrims the tab content under the collapsed rail. Fades out once the drawer opens,
+        since the items carry their own highlights then. -->
+        <Poster
+            id="scrim"
+            width="160"
+            height="1080"
+            uri="pkg:/images/nav_rail_scrim.png"
+            loadDisplayMode="scaleToFill"
+        />
+        <!-- Hairline at the collapsed rail's edge. Hidden while the drawer is open. -->
+        <Poster
+            id="divider"
+            translation="[160, 0]"
+            width="1"
+            height="1080"
+            uri="pkg:/images/nav_rail_divider.png"
+            loadDisplayMode="scaleToFill"
+        />
+        <!-- Centred across the collapsed rail, and as far from the top as from either side -->
+        <Poster
+            id="logo"
+            translation="[40, 40]"
+            width="80"
+            height="80"
+            uri="pkg:/images/elv_logo_nofill.png"
+        />
+        <FocusableLayoutGroup id="buttonContainer" layoutDirection="vert" itemSpacings="[8]" />
     </children>
 </component>
