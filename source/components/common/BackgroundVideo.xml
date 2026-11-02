@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muted, looping background video. Stays hidden until it's actually playing,
+     so whatever is behind it (e.g. a background image) shows while loading or on error. -->
+<component name="BackgroundVideo" extends="Video">
+    <interface>
+        <!-- A fabric link to the video's asset_metadata (e.g. a hero item's display.background_video).
+             Set to {} to clear. -->
+        <field id="link" type="assocArray" onChange="onLinkChanged" />
+        <!-- Roku can only play one video at a time. Owners should set this to false while hidden
+             (e.g. when another screen is on top) to release the player. -->
+        <field id="active" type="boolean" value="true" onChange="onActiveChanged" />
+    </interface>
+</component>

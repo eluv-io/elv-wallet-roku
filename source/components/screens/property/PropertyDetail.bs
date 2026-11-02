@@ -20,6 +20,12 @@ const SUPPORTED_ITEM_TYPES = { "media": 1,
 
 sub init()
     m.bgImage = m.top.findNode("bgImage")
+    m.bgVideo = m.top.findNode("bgVideo")
+    ' The router detaches and hides this view while another screen is on top (e.g. the video player).
+    ' Roku can only play one video at a time, so stop the background video while we're hidden.
+    observe(m.top, "visible", sub()
+        m.bgVideo.active = m.top.visible
+    end sub)
     m.spinner = m.top.findNode("spinner")
     ' Size the spinner and center it on screen (translation is its top-left corner)
     m.spinner.poster.width = 80
@@ -158,6 +164,7 @@ sub onSectionsChanged()
     if sections = invalid then return
     content = createObject("roSGNode", "ContentNode")
     heroSectionBgImage = invalid
+    heroSectionBgVideo = invalid
 
     ' Rows that contain no focusable elements will add their content to [decorations],
     ' then the first following that is focusable will add pending decorations to their title row
@@ -171,6 +178,7 @@ sub onSectionsChanged()
             for each heroItem in section.hero_items
                 if heroItem.display?.background_image <> invalid
                     heroSectionBgImage = heroItem.display?.background_image
+                    heroSectionBgVideo = heroItem.display?.background_video
                     exit for
                 end if
             end for
@@ -193,6 +201,7 @@ sub onSectionsChanged()
     end if
 
     m.bgImage.uri = UrlUtil.imageLinkToUrl(heroSectionBgImage ?? m.page.layout.background_image, m.bgImage.height)
+    m.bgVideo.link = heroSectionBgVideo ?? {}
 
     CarouselHelpers.updateZoomRowListHeights(m.rowList, content, m.dummyLabel)
 

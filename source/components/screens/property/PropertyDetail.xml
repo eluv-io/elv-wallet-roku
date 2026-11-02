@@ -8,6 +8,8 @@
     </interface>
     <children>
         <Poster id="bgImage" width="1920" height="1080" />
+        <!-- Hero background video. Covers bgImage only once it's actually playing. -->
+        <BackgroundVideo id="bgVideo" width="1920" height="1080" />
         <BusySpinner
             id="spinner"
             uri="pkg:/images/busyspinner_hd.png"

@@ -1,0 +1,79 @@
+import "pkg:/components/utils/UrlUtil.bs"
+import "pkg:/components/utils/Logger.bs"
+import "pkg:/components/utils/Time.bs"
+import "pkg:/components/stores/stores.bs"
+import "pkg:/components/http/http.bs"
+import "pkg:/components/utils/NodeUtil.bs"
+
+sub init()
+    m.top.enableUI = false
+    m.top.mute = true
+    m.top.loop = true
+    m.top.visible = false
+    observe(m.top, "state", onStateChanged)
+end sub
+
+' [link] points at the video's asset_metadata, same as tvOS. Resolve it to its playout options.
+sub onLinkChanged()
+    ' Don't use "main.net955305" as baseUrl, but the specific node pointed by the config
+    baseUrl = stores.fabricConfigStore()@.getFabricBaseUrl()
+    optionsUrl = UrlUtil.assetLinkToUrl(m.top.link, `${baseUrl}/`).replace("meta/public/asset_metadata", "rep/playout/default/options.json")
+    ' Links can be re-delivered for the same content, don't restart a video that's already playing.
+    if optionsUrl = m.optionsUrl then return
+    m.optionsUrl = optionsUrl
+
+    m.top.control = "stop"
+    m.top.visible = false
+    m.top.content = invalid
+    if optionsUrl = "" then return
+
+    context = { optionsUrl: optionsUrl }
+    promises.chain(http.get(optionsUrl), context).then(sub(result, context)
+        ' Link may have changed while the request was in flight
+        if context.optionsUrl <> m.optionsUrl then return
+        playoutConfig = result.json?["hls-clear"] ?? result.json?["dash-clear"]
+        if playoutConfig = invalid
+            Logger.log(`No clear playout for background video ${context.optionsUrl}`)
+            return
+        end if
+
+        token = stores.tokenStore().fabricToken
+        if strNullOrEmpty(token)
+            token = stores.fabricConfigStore().staticToken
+        end if
+        content = createObject("roSGNode", "ContentNode")
+        content.setFields({
+            streamFormat: playoutConfig.properties.protocol,
+            url: context.optionsUrl.replace("options.json", playoutConfig.uri),
+            httpHeaders: [`Authorization:Bearer ${token}`]
+        })
+        m.top.content = content
+        if m.top.active then m.top.control = "play"
+    end sub)
+end sub
+
+sub onStateChanged()
+    ' Keep showing whatever is behind us until the first frame is up, and fall back to it on error.
+    state = m.top.state
+    if state = "playing"
+        m.top.visible = true
+    else if state = "error"
+        Logger.log(`Background video error: ${m.top.errorMsg}`)
+        m.top.visible = false
+    end if
+end sub
+
+sub onActiveChanged()
+    if m.top.active
+        ' On Back from the video player, the owner is re-shown before the player is told it was closed,
+        ' so it hasn't released its Video yet ("only one playing instance supported"). Resume a bit later.
+        time.setTimer(resume, 0.5)
+    else
+        m.top.control = "stop"
+        m.top.visible = false
+    end if
+end sub
+
+sub resume()
+    if m.top.active and m.top.content <> invalid then m.top.control = "play"
+end sub
