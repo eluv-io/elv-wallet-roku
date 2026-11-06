@@ -68,7 +68,7 @@
                 id="metaHeaders"
                 fontStyle="15_medium"
                 maxlines="1"
-                color="#A5A6A8"
+                color="#B3B3B3"
                 wrap="true"
             />
             <TvLabel
