@@ -181,9 +181,8 @@ namespace CarouselHelpers
             row.appendChildren(itemNodes.slice(0, displayLimit))
 
             if (not ignoreDisplayLimit) and (totalItems > displayLimit or totalItems > SectionConstants.VIEW_ALL_THRESHOLD)
-                viewAll = row.createChild("AAContentNode")
-                viewAll.aa = { "type": "ViewAllButton", section: section }
-                viewAll.update({ aspectRatio: 0.4 }, true)
+                ' Drawn next to the row's title (SectionRow), focused through ViewAllFocus.
+                row.update({ viewAllSection: section }, true)
             end if
             return [row]
         end if

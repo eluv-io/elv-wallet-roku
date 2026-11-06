@@ -11,5 +11,19 @@
         <Spacer id="bgColor" width="1920" />
         <Poster id="bgImage" width="1920" />
         <TvLabel id="title" fontStyle="body_32" />
+        <!-- Rows with more items than they show get a View All button next to their title.
+        Focus is handled by ViewAllFocus; this only draws it. -->
+        <Group id="viewAll" visible="false">
+            <Poster id="viewAllFill" uri="pkg:/images/card_tag.9.png" visible="false" />
+            <Poster id="viewAllBorder" uri="pkg:/images/view_all_border.9.png" blendColor="#7B7B7B" />
+            <TvLabel
+                id="viewAllText"
+                text="VIEW ALL"
+                fontStyle="24_regular"
+                color="#7B7B7B"
+                horizAlign="center"
+                vertAlign="center"
+            />
+        </Group>
     </children>
 </component>

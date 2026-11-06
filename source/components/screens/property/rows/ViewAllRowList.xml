@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A ZoomRowList whose rows can have a "VIEW ALL" button in their title (drawn by SectionRow),
+like on Android/tvOS. The list has no notion of a focusable row title, so the button is focused
+virtually: the list keeps focus, its row draws the button as focused, and its cards drop their
+focus look. Up from a row's cards goes to its View All, Up from there goes on to the row above,
+and Down goes back to the cards.
+
+How: real focus never leaves the list.
+  - Our onKeyEvent runs *before* ZoomRowList's built-in key handling, and returning true keeps
+    the list from moving. That ordering for components extending a built-in list isn't
+    documented anywhere we could find - it was confirmed on a device (Express 4K, OS 15.3.4)
+    with a probe that swallowed Up on one row.
+  - A parent component (the usual place for key handling) only sees keys the list didn't use,
+    so by the time it hears about Up the list has already scrolled to the row above. Moving it
+    back from there (jumpToRowItem) was the first attempt, and made the rows visibly jump.
+  - SectionRow observes viewAllFocusedRow and draws its button focused when it's its row.
+    SectionItem observes it too, and hands its card rowListHasFocus = false while its row's
+    View All is focused, so the card drops its focus look as if the list had lost focus.
+
+Risk: this relies on that undocumented key ordering. If a Roku OS update changes it, Up would
+just move between rows, and View All would be unreachable by remote (and with it, the View All
+grids, since nothing else opens them). -->
+<component name="ViewAllRowList" extends="ZoomRowList">
+    <interface>
+        <!-- Set to a row's section when its View All button is selected. -->
+        <field id="viewAllSelected" type="assocArray" alwaysNotify="true" />
+        <!-- The row content node whose View All button is focused, or invalid. Kept here rather
+        than on the row itself, since changing a row node makes the list redraw that row. -->
+        <field id="viewAllFocusedRow" type="node" />
+    </interface>
+</component>
