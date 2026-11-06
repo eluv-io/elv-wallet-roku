@@ -163,8 +163,7 @@ sub onSectionsChanged()
     sections = stores.propertyStore().sections[`${property?.id}_${m.page.id}`]
     if sections = invalid then return
     content = createObject("roSGNode", "ContentNode")
-    heroSectionBgImage = invalid
-    heroSectionBgVideo = invalid
+    heroSection = invalid
 
     ' Rows that contain no focusable elements will add their content to [decorations],
     ' then the first following that is focusable will add pending decorations to their title row
@@ -172,17 +171,17 @@ sub onSectionsChanged()
     for each section in sections
         nodes = sectionToNodes(section, decorations)
         content.appendChildren(nodes)
+        if heroSection = invalid and section.type = "hero" then heroSection = section
+    end for
 
-        ' Find the first hero section and use its background as the page background.
-        if heroSectionBgImage = invalid and section.type = "hero"
-            for each heroItem in section.hero_items
-                if heroItem.display?.background_image <> invalid
-                    heroSectionBgImage = heroItem.display?.background_image
-                    heroSectionBgVideo = heroItem.display?.background_video
-                    exit for
-                end if
-            end for
-        end if
+    ' The first hero section's background is the page background. Like Android, the image and
+    ' the video are each taken from whichever of its items has one (the last one, if several do),
+    ' so a hero with only a video (no image) still gets it.
+    heroSectionBgImage = invalid
+    heroSectionBgVideo = invalid
+    for each heroItem in heroSection?.hero_items ?? []
+        heroSectionBgImage = heroItem.display?.background_image ?? heroSectionBgImage
+        heroSectionBgVideo = heroItem.display?.background_video ?? heroSectionBgVideo
     end for
 
     if content.getChildCount() = 0

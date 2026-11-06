@@ -31,7 +31,9 @@ sub onLinkChanged()
     promises.chain(http.get(optionsUrl), context).then(sub(result, context)
         ' Link may have changed while the request was in flight
         if context.optionsUrl <> m.optionsUrl then return
-        playoutConfig = result.json?["hls-clear"] ?? result.json?["dash-clear"]
+        ' DASH first: these background videos have no audio track, and Roku's HLS player stalls
+        ' on video-only streams - prebuffering finishes, then it never leaves "buffering".
+        playoutConfig = result.json?["dash-clear"] ?? result.json?["hls-clear"]
         if playoutConfig = invalid
             Logger.log(`No clear playout for background video ${context.optionsUrl}`)
             return
