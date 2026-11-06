@@ -39,3 +39,8 @@ sub delegate(event)
         m.itemNode[field] = data
     end if
 end sub
+
+' Items only know rowListHasFocus, so pass a grid's focus on as that.
+sub onGridHasFocusChanged()
+    m.top.rowListHasFocus = m.top.gridHasFocus
+end sub

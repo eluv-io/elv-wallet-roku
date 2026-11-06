@@ -9,5 +9,7 @@
         <field id="itemHasFocus" type="boolean" onChange="delegate" />
         <field id="focusPercent" type="float" onChange="delegate" />
         <field id="rowListHasFocus" type="boolean" onChange="delegate" />
+        <!-- MarkupGrids report list focus here instead of rowListHasFocus. -->
+        <field id="gridHasFocus" type="boolean" onChange="onGridHasFocusChanged" />
     </interface>
 </component>
