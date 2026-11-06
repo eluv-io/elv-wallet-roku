@@ -8,12 +8,40 @@
 
         <field id="focusPercent" type="float" onChange="onFocusPercentChanged" />
         <!-- The RowList keeps focusPercent at 1 on the last-focused item even after focus
-        leaves the list (e.g. up to the search/profile buttons), so the dim has to be
-        gated on the list actually holding focus. -->
+        leaves the list (e.g. up to the search/profile buttons), so the focus treatment has
+        to be gated on the list actually holding focus. -->
         <field id="rowListHasFocus" type="boolean" onChange="onFocusPercentChanged" />
     </interface>
     <children>
-        <Poster id="image" />
+        <!-- The mask rounds the card's corners. The art and everything drawn over it live
+        inside; the ring is drawn on the same outline outside it. -->
+        <MaskGroup id="mask">
+            <Poster id="image" />
+            <!-- Unfocused cards sit slightly dimmed (black@0.2) so focus reads as the card
+            lighting up. Locked cards keep a flat black@0.8 instead, focused or not. -->
+            <Rectangle id="dim" color="#000000" opacity="0.0" />
+            <!-- Focus lights the card up along its top edge... -->
+            <Poster
+                id="sheen"
+                uri="pkg:/images/card_sheen.png"
+                loadDisplayMode="scaleToFill"
+                opacity="0.0"
+            />
+            <!-- ...and darkens its bottom 64%, where the metadata goes. -->
+            <Poster
+                id="scrim"
+                uri="pkg:/images/card_focus_scrim.png"
+                loadDisplayMode="scaleToFill"
+                opacity="0.0"
+            />
+        </MaskGroup>
+
+        <Poster
+            id="video_icon"
+            loadDisplayMode="scaleToFit"
+            visible="true"
+            uri="pkg:/images/video_icon.png"
+        />
 
         <Rectangle id="liveTag">
             <TvLabel
@@ -25,14 +53,6 @@
             />
         </Rectangle>
 
-        <!-- black overlay with 80% alpha -->
-        <Rectangle id="overlayBg" color="#000000cc" opacity="0.0" />
-        <Poster
-            id="video_icon"
-            loadDisplayMode="scaleToFit"
-            visible="true"
-            uri="pkg:/images/video_icon.png"
-        />
         <Rectangle id="overlay" color="#00000000" opacity="0.0">
             <TvLabel
                 id="purchaseOptionsLabel"
@@ -68,6 +88,8 @@
             id="playbackProgressBar"
             height="9"
         />
+
+        <Poster id="ring" uri="pkg:/images/card_ring.9.png" opacity="0.0" />
 
         <!-- Label settings (font, wrap, maxlines, etc) is passed in
         m.top.content.titleLabelSettings -->

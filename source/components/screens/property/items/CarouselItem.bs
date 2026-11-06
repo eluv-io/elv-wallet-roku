@@ -8,12 +8,22 @@ import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/UrlUtil.bs"
 import "pkg:/components/utils/PixelUtil.bs"
 
+' Bottom share of the card the focus scrim covers.
+const FOCUS_SCRIM_HEIGHT = 0.64
+const UNFOCUSED_DIM = 0.2
+const LOCKED_DIM = 0.8
+
 sub init()
     m.image = m.top.findNode("image")
     m.title = m.top.findNode("title")
 
+    m.mask = m.top.findNode("mask")
+    m.dim = m.top.findNode("dim")
+    m.sheen = m.top.findNode("sheen")
+    m.scrim = m.top.findNode("scrim")
+    m.ring = m.top.findNode("ring")
+
     m.overlay = m.top.findNode("overlay")
-    m.overlayBg = m.top.findNode("overlayBg")
     m.metaHeaders = m.top.findNode("metaHeaders")
     m.metaTitle = m.top.findNode("metaTitle")
     m.metaSubtitle = m.top.findNode("metaSubtitle")
@@ -49,27 +59,22 @@ sub onContentChanged()
     m.playbackProgressBar.progress = progress
     m.playbackProgressBar.visible = progress > 0
 
-    if content.bannerImageLink <> invalid
-        setupAsBanner(content.bannerImageLink)
-    else
-        setupDisplaySettings(display, content.titleLabelSettings)
-        updateLiveVideoTag(media)
-    end if
-
     if PermissionUtil.isDisabled(permissions)
         m.top.opacity = 0.5
     else
         m.top.opacity = 1.0
     end if
 
-    if PermissionUtil.showPurchaseOptions(permissions) or PermissionUtil.showAlternatePage(permissions)
-        m.locked = true
-        m.purchaseOptionsLabel.visible = true
-        m.overlayBg.opacity = 1.0
+    ' Resolved before laying out the texts, which place themselves around the CTA.
+    m.locked = PermissionUtil.showPurchaseOptions(permissions) or PermissionUtil.showAlternatePage(permissions)
+    m.purchaseOptionsLabel.visible = m.locked
+
+    m.isBanner = content.bannerImageLink <> invalid
+    if m.isBanner
+        setupAsBanner(content.bannerImageLink)
     else
-        m.locked = false
-        m.purchaseOptionsLabel.visible = false
-        m.overlayBg.opacity = 0.0
+        setupDisplaySettings(display, content.titleLabelSettings)
+        updateLiveVideoTag(media)
     end if
 
     onFocusPercentChanged()
@@ -77,13 +82,25 @@ end sub
 
 sub onFocusPercentChanged()
     focusPercent = m.top.rowListHasFocus ? m.top.focusPercent : 0
-    if m.locked = true
-        ' always show dim for locked items
-        m.overlayBg.opacity = 1.0
-    else
-        m.overlayBg.opacity = focusPercent
+    if m.isBanner = true
+        ' Banners keep their own look; the row's zoom is their focus cue.
+        return
     end if
+    if m.locked = true
+        ' Locked cards keep a flat dim so the CTA reads over any image, instead of the
+        ' regular focus treatment.
+        m.dim.opacity = LOCKED_DIM
+        m.sheen.opacity = 0
+        m.scrim.opacity = 0
+    else
+        m.dim.opacity = UNFOCUSED_DIM * (1 - focusPercent)
+        m.sheen.opacity = focusPercent
+        m.scrim.opacity = focusPercent
+    end if
+    m.ring.opacity = focusPercent
     m.overlay.opacity = focusPercent
+    ' Focus draws the title over the card, so the copy below it would be a duplicate.
+    m.title.opacity = m.metaTitle.visible ? 1 - focusPercent : 1
 
     m.video_icon.opacity = isVideo() ? 1 - focusPercent : 0
 end sub
@@ -105,7 +122,7 @@ sub setupDisplaySettings(display, titleLabelSettings)
     image = m.image
     ' The fetched bitmap's size can be a few pixels off from the card size (it's scaled
     ' server-side by height only). Zoom it to exactly fill the card, so it can't
-    ' poke out from under the dim overlay. Not set in XML because recycled nodes
+    ' poke out from under the dim. Not set in XML because recycled nodes
     ' might come back from setupAsBanner with "scaleToFit".
     image.loadDisplayMode = "scaleToZoom"
     image.width = width
@@ -113,14 +130,8 @@ sub setupDisplaySettings(display, titleLabelSettings)
     ' Round down to a multiple of 3 to prevent scaling issues
     image.height -= image.height mod 3
     m.overlay.width = image.width
-    ' The dim Rectangle rasterizes short of the Poster on its right and bottom edges, even
-    ' when both report identical bounds, leaving an undimmed 1px sliver of image. The gap is
-    ' one *physical* pixel, so the correction has to be converted out of design pixels or it
-    ' comes up short on a 720p UI (where the card also lands on a fractional physical y).
-    overhang = PixelUtil.realPixelsToDesign(1)
-    m.overlayBg.width = image.width + overhang
     m.overlay.height = image.height
-    m.overlayBg.height = image.height + overhang
+    layoutFocusTreatment(image.width, image.height)
     updateOverlayTexts(display)
     ' Text padding depends on if this is a Wide or not
     textPadding = (image.width / image.height) > 1 ? 18 : 15
@@ -140,6 +151,37 @@ sub setupDisplaySettings(display, titleLabelSettings)
     m.video_icon.translation = [(image.width - iconsize) / 2, (image.height - iconSize) / 2]
 end sub
 
+' Sizes the mask and everything drawn over the art to the card's image.
+sub layoutFocusTreatment(width, height)
+    m.mask.maskUri = maskUriFor(width / height)
+    m.mask.maskSize = [width, height]
+
+    ' The dim Rectangle rasterizes short of the Poster on its right and bottom edges, even
+    ' when both report identical bounds, leaving an undimmed 1px sliver of image. The gap is
+    ' one *physical* pixel, so the correction has to be converted out of design pixels or it
+    ' comes up short on a 720p UI (where the card also lands on a fractional physical y).
+    overhang = PixelUtil.realPixelsToDesign(1)
+    m.dim.width = width + overhang
+    m.dim.height = height + overhang
+
+    for each node in [m.sheen, m.ring]
+        node.width = width
+        node.height = height
+    end for
+
+    m.scrim.width = width
+    m.scrim.height = height * FOCUS_SCRIM_HEIGHT
+    m.scrim.translation = [0, height - m.scrim.height]
+end sub
+
+' The mask bitmaps are drawn at medium card sizes and stretched to the card, so pick the
+' one closest to its shape, or the corners come out as ellipses.
+function maskUriFor(ratio)
+    if ratio > 1.3 then return "pkg:/images/card_mask_wide.png"
+    if ratio < 0.85 then return "pkg:/images/card_mask_poster.png"
+    return "pkg:/images/card_mask_square.png"
+end function
+
 sub setupAsBanner(bannerImageLink)
     image = m.image
     ' Banner images can have any aspect ratio, fit and center them inside the bounds instead of stretching
@@ -147,6 +189,12 @@ sub setupAsBanner(bannerImageLink)
     image.width = m.top.width
     image.height = m.top.height
     image.uri = UrlUtil.imageLinkToUrl(bannerImageLink, image.height)
+    ' The art is fit inside the bounds, so the card's outline isn't the image's - don't round it.
+    m.mask.maskUri = ""
+    for each node in [m.dim, m.sheen, m.scrim, m.ring, m.video_icon]
+        node.opacity = 0
+    end for
+    m.liveTag.opacity = 0.0
 end sub
 
 sub updateOverlayTexts(display)

@@ -42,7 +42,7 @@
                 itemSize="[402, 270]"
                 itemSpacing="[24,30]"
                 vertFocusAnimationStyle="fixedFocus"
-                drawFocusFeedback="true"
+                drawFocusFeedback="false"
             />
         </Group>
         <ZoomRowList
@@ -51,6 +51,7 @@
             height="880"
             translation="[96, 60]"
             itemComponentName="SectionItem"
+            drawFocusFeedback="false"
             rowDecorationComponentName='["SectionRow"]'
             spacingAfterRow="30"
             remainZoomedAboveFocus="never"

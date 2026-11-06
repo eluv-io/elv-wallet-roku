@@ -18,6 +18,7 @@
         <ZoomRowList
             id="rowList"
             itemComponentName="SectionItem"
+            drawFocusFeedback="false"
             rowDecorationComponentName='["SectionRow"]'
             spacingAfterRow="30"
             remainZoomedAboveFocus="never"

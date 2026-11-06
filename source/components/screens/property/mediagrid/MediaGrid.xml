@@ -25,7 +25,7 @@
             itemSize="[402, 270]"
             itemSpacing="[24,30]"
             vertFocusAnimationStyle="fixedFocus"
-            drawFocusFeedback="true"
+            drawFocusFeedback="false"
         />
     </children>
 </component>
