@@ -26,3 +26,11 @@ function findZoomRowListParent(node)
     end while
     return parent
 end function
+' The ViewAllRowList [node] (a row decoration or item) is drawn in, if any.
+function findViewAllRowList(node)
+    parent = node.getParent()
+    while parent <> invalid and parent.subtype() <> "ViewAllRowList"
+        parent = parent.getParent()
+    end while
+    return parent
+end function

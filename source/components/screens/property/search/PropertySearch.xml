@@ -45,7 +45,7 @@
                 drawFocusFeedback="false"
             />
         </Group>
-        <ZoomRowList
+        <ViewAllRowList
             id="rowList"
             width="1920"
             height="880"

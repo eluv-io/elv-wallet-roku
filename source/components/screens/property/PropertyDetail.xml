@@ -15,7 +15,7 @@
             uri="pkg:/images/busyspinner_hd.png"
             translation="[920, 500]"
         />
-        <ZoomRowList
+        <ViewAllRowList
             id="rowList"
             itemComponentName="SectionItem"
             drawFocusFeedback="false"

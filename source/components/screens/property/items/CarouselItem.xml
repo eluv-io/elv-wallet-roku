@@ -14,7 +14,9 @@
     </interface>
     <children>
         <!-- The mask rounds the card's corners. The art and everything drawn over it live
-        inside; the ring and the locked stroke are drawn on the same outline outside it. -->
+        inside; the ring and the locked stroke are drawn on the same outline outside it.
+        Every card is a MaskGroup with several layers - more GPU work than a flat overlay. Smooth
+        on an Express 4K; worth checking fast scrolling on the slowest supported devices. -->
         <MaskGroup id="mask">
             <Poster id="image" />
             <!-- Unfocused cards sit slightly dimmed (black@0.2) so focus reads as the card

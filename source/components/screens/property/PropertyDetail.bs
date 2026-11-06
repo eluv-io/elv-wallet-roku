@@ -36,6 +36,7 @@ sub init()
     m.rowList.itemClippingRect = { x: -listLeftPadding, y: 0, width: 1920, height: 1080 }
     m.rowList.clippingRect = [-listLeftPadding, 0, 1920, 1080]
     observe(m.rowList, "rowItemSelected", onSectionItemSelected)
+    observe(m.rowList, "viewAllSelected", onViewAllSelected)
 
     ' Dummy label that isn't attached to the screen. We use that to measure text sizes.
     m.dummyLabel = createObject("roSGNode", "TvLabel")
@@ -425,15 +426,17 @@ sub onSectionItemSelected(event)
         m.top.getScene().dialog = dialog
     else if itemType = "Spacer"
         ' No-Op
-    else if itemType = "ViewAllButton"
-        view = createObject("roSGNode", "MediaGrid")
-        view.property = m.top.property
-        view.pageId = m.page.id
-        view.section = item.aa.section
-        router()@.show({ view: view })
     else
         Toast.show(`to be impl: type=${itemType}`)
     end if
+end sub
+
+sub onViewAllSelected()
+    view = createObject("roSGNode", "MediaGrid")
+    view.property = m.top.property
+    view.pageId = m.page.id
+    view.section = m.rowList.viewAllSelected
+    router()@.show({ view: view })
 end sub
 
 sub dumpDecorations(row, decorations)

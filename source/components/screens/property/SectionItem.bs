@@ -2,6 +2,8 @@ import "pkg:/components/screens/property/rows/row_util.bs"
 
 sub init()
     m.delegatedFields = {}
+    m.listHasFocus = false
+    m.viewAllFocused = false
 end sub
 
 sub onContentChanged()
@@ -25,6 +27,24 @@ sub onContentChanged()
         itemNode.content = sectionItem
     end if
     m.itemNode = itemNode
+    observeViewAllFocus()
+end sub
+
+' While the row's View All button is focused (see ViewAllRowList), its cards drop their
+' focus look, as if the list had lost focus.
+sub observeViewAllFocus()
+    if m.list = invalid
+        m.list = findViewAllRowList(m.top)
+        if m.list = invalid then return
+        m.list.observeFieldScoped("viewAllFocusedRow", "onViewAllFocusedChanged")
+    end if
+    onViewAllFocusedChanged()
+end sub
+
+sub onViewAllFocusedChanged()
+    focusedRow = m.list?.viewAllFocusedRow
+    m.viewAllFocused = focusedRow <> invalid and focusedRow.isSameNode(m.top.itemContent?.getParent())
+    setItemField("rowListHasFocus", m.listHasFocus and not m.viewAllFocused)
 end sub
 
 ' Saves the values so they can be set on itemNode when it will be created.
@@ -32,7 +52,14 @@ end sub
 sub delegate(event)
     field = event.getField()
     data = event.getData()
+    if field = "rowListHasFocus"
+        m.listHasFocus = data
+        data = data and not m.viewAllFocused
+    end if
+    setItemField(field, data)
+end sub
 
+sub setItemField(field, data)
     m.delegatedFields.addReplace(field, data)
 
     if m.itemNode <> invalid and m.itemNode.doesExist(field)

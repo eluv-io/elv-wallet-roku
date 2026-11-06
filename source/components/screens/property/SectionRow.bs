@@ -1,11 +1,21 @@
+import "pkg:/components/screens/property/rows/row_util.bs"
 import "pkg:/components/utils/Logger.bs"
 import "pkg:/components/utils/UrlUtil.bs"
 import "pkg:/components/screens/property/SectionConstants.bs"
+import "pkg:/components/utils/str.bs"
+
+const VIEW_ALL_TITLE_GAP = 32
+const VIEW_ALL_H_PADDING = 20
+const VIEW_ALL_V_PADDING = 10
 
 sub init()
     m.bgColor = m.top.findNode("bgColor")
     m.bgImage = m.top.findNode("bgImage")
     m.title = m.top.findNode("title")
+    m.viewAll = m.top.findNode("viewAll")
+    m.viewAllFill = m.top.findNode("viewAllFill")
+    m.viewAllBorder = m.top.findNode("viewAllBorder")
+    m.viewAllText = m.top.findNode("viewAllText")
 end sub
 
 sub onSectionChanged()
@@ -27,6 +37,7 @@ sub onSectionChanged()
     end for
     ' Put the title below all the decorations
     m.title.translation = [0, yOffset + SectionConstants.SECTION_TOP_PADDING]
+    layoutViewAll(content)
 
     ' Push BG all the way to scene 0,yOffset
     m.bgColor.translation = [-m.bgColor.sceneBoundingRect().x, yOffset]
@@ -45,4 +56,40 @@ sub onRowFocusChange()
     ' Slide the title and decorations "down" as the row height increases,
     ' to keep it at the same position relative to the row items
     m.top.translation = [0, SectionConstants.PROPERTY_LIST_TOP_PADDING * m.top.rowFocusPercent]
+end sub
+
+' Sits 32px after the title, vertically centered on it.
+sub layoutViewAll(content)
+    m.viewAll.visible = content.viewAllSection <> invalid
+    if not m.viewAll.visible then return
+
+    text = m.viewAllText
+    text.width = 0
+    text.height = 0
+    textRect = text.boundingRect()
+    width = textRect.width + (VIEW_ALL_H_PADDING * 2)
+    height = textRect.height + (VIEW_ALL_V_PADDING * 2)
+    for each node in [m.viewAllFill, m.viewAllBorder, text]
+        node.width = width
+        node.height = height
+    end for
+
+    titleRect = m.title.boundingRect()
+    x = strNotEmpty(m.title.text) ? titleRect.width + VIEW_ALL_TITLE_GAP : 0
+    m.viewAll.translation = [x, m.title.translation[1] + (titleRect.height - height) / 2]
+
+    if m.list = invalid
+        m.list = findViewAllRowList(m.top)
+        if m.list <> invalid then m.list.observeFieldScoped("viewAllFocusedRow", "onViewAllFocusChanged")
+    end if
+    onViewAllFocusChanged()
+end sub
+
+' Unfocused: a grey outline and text. Focused: a white fill with dark text.
+sub onViewAllFocusChanged()
+    focusedRow = m.list?.viewAllFocusedRow
+    focused = focusedRow <> invalid and focusedRow.isSameNode(m.top.rowContent)
+    m.viewAllFill.visible = focused
+    m.viewAllBorder.visible = not focused
+    m.viewAllText.color = focused ? "#000000" : "#7B7B7B"
 end sub

@@ -18,6 +18,7 @@ sub init()
     m.listTop = m.rowList.translation[1]
     m.rowList.rowWidth = 1920 - FILTERS_X
     observe(m.rowList, "rowItemSelected", onSectionItemSelected)
+    observe(m.rowList, "viewAllSelected", onViewAllSelected)
 
     m.gridGroup = m.top.findNode("gridGroup")
     m.gridTitle = m.top.findNode("gridTitle")
@@ -435,13 +436,15 @@ sub onSectionItemSelected(event)
         CarouselHelpers.onSectionItemClicked(item.aa.item, m.top.property)
     else if itemType = "TextItem" or itemType = "Spacer"
         ' No-Op
-    else if itemType = "ViewAllButton"
-        view = createObject("roSGNode", "MediaGrid")
-        view.property = m.top.property
-        view.pageId = invalid ' No pageId for Search
-        view.section = item.aa.section
-        router()@.show({ view: view })
     else
         Toast.show(`to be impl: type=${itemType}`)
     end if
+end sub
+
+sub onViewAllSelected()
+    view = createObject("roSGNode", "MediaGrid")
+    view.property = m.top.property
+    view.pageId = invalid ' No pageId for Search
+    view.section = m.rowList.viewAllSelected
+    router()@.show({ view: view })
 end sub

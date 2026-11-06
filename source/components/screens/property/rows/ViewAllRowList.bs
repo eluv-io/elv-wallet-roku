@@ -1,0 +1,57 @@
+sub init()
+    ' The row whose View All button is focused, or invalid.
+    m.focusedRow = invalid
+    m.top.observeFieldScoped("content", "onContentChanged")
+    m.top.observeFieldScoped("focusedChild", "onFocusChanged")
+end sub
+
+sub onContentChanged()
+    m.focusedRow = invalid
+end sub
+
+' Leaving the list (e.g. to another screen) drops the button's focus, like it would a card's.
+sub onFocusChanged()
+    if not m.top.isInFocusChain() then setFocusedRow(invalid)
+end sub
+
+' Called before the list's own key handling, so a key we return true for never moves it.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+
+    if m.focusedRow <> invalid
+        row = m.focusedRow
+        if key = "OK"
+            m.top.viewAllSelected = row.viewAllSection
+            return true
+        else if key = "up"
+            ' Let the list move up to the row above (or the screen take focus above the list).
+            setFocusedRow(invalid)
+            return false
+        else if key = "down"
+            setFocusedRow(invalid)
+            return true
+        end if
+        ' Left/Right/etc stay on the button, rather than moving along the cards behind it.
+        return key <> "back"
+    end if
+
+    if key = "up"
+        row = focusedRowNode()
+        if row?.viewAllSection <> invalid
+            setFocusedRow(row)
+            return true
+        end if
+    end if
+    return false
+end function
+
+function focusedRowNode()
+    focused = m.top.rowItemFocused
+    if focused = invalid or focused.count() < 1 or focused[0] < 0 then return invalid
+    return m.top.content?.getChild(focused[0])
+end function
+
+sub setFocusedRow(row)
+    m.focusedRow = row
+    m.top.viewAllFocusedRow = row
+end sub
