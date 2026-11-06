@@ -14,6 +14,8 @@ const UNFOCUSED_DIM = 0.2
 const LOCKED_DIM = 0.8
 ' Live/upcoming tags sit this far from the card's top and right edges.
 const TAG_INSET = 12
+' Gap between "VIEW PURCHASE OPTIONS" and the first metadata line under it.
+const PURCHASE_OPTIONS_GAP = 22
 
 sub init()
     m.image = m.top.findNode("image")
@@ -138,7 +140,7 @@ sub setupDisplaySettings(display, titleLabelSettings)
     layoutFocusTreatment(image.width, image.height)
     updateOverlayTexts(display)
     ' Text padding depends on if this is a Wide or not
-    textPadding = (image.width / image.height) > 1 ? 18 : 15
+    textPadding = (image.width / image.height) > 1 ? 19 : 12
     updateOverlayTextPositions(image.width, textPadding)
 
     imageLink = DisplaySettings.getThumbnailAndRatio(display)?.thumbnail
@@ -215,6 +217,8 @@ end sub
 
 sub updateOverlayTextPositions(cardWidth, textPadding)
     yOffset = m.overlay.height - textPadding
+    textTop = yOffset
+    hasMetadata = false
     ' Start placing labels from bottom to top
     labels = [m.playbackProgressBar, m.metaSubtitle, m.metaTitle, m.metaHeaders]
     ' In the design, there's different spacing between headers/title/subtitle, but this is good enough for roku.
@@ -225,11 +229,20 @@ sub updateOverlayTextPositions(cardWidth, textPadding)
         height = label.boundingRect().height
         label.height = height
         label.translation = [textPadding, yOffset - height]
+        if label.subtype() = "TvLabel"
+            textTop = yOffset - height
+            hasMetadata = true
+        end if
         yOffset -= height + labelSpacing
     end for
 
-    m.purchaseOptionsLabel.translation = [textPadding, textPadding]
-    m.purchaseOptionsLabel.width = cardWidth - (textPadding * 2)
+    ' The CTA sits right above the metadata, sharing its left edge.
+    cta = m.purchaseOptionsLabel
+    if cta.visible
+        cta.width = cardWidth - (textPadding * 2)
+        ctaBottom = hasMetadata ? textTop - PURCHASE_OPTIONS_GAP : yOffset
+        cta.translation = [textPadding, ctaBottom - cta.boundingRect().height]
+    end if
 end sub
 
 sub updateLiveVideoTag(media)
