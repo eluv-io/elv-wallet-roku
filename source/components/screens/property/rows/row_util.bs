@@ -28,9 +28,17 @@ function findZoomRowListParent(node)
 end function
 ' The ViewAllRowList [node] (a row decoration or item) is drawn in, if any.
 function findViewAllRowList(node)
+    return findParentOfType(node, ["ViewAllRowList"])
+end function
+
+' The nearest ancestor of [node] whose subtype is one of [subtypes], if any.
+function findParentOfType(node, subtypes)
     parent = node.getParent()
-    while parent <> invalid and parent.subtype() <> "ViewAllRowList"
+    while parent <> invalid
+        for each subtype in subtypes
+            if parent.subtype() = subtype then return parent
+        end for
         parent = parent.getParent()
     end while
-    return parent
+    return invalid
 end function

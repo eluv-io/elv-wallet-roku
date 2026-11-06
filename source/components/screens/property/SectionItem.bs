@@ -30,23 +30,33 @@ sub onContentChanged()
     observeViewAllFocus()
 end sub
 
-' While the row's View All button is focused, or the list is hiding its focus (see
-' ViewAllRowList), its cards drop their focus look, as if the list had lost focus.
+' Cards show their focus look only while their list holds focus (the list keeps focusPercent at 1
+' on its last focused item after focus leaves it). That comes from the list itself rather than
+' its rowListHasFocus/gridHasFocus: lists only update those on items that exist when their focus
+' changes, so an item created later (e.g. scrolling into view) never learns its list has focus.
+'
+' Cards also drop their focus look while their row's View All button is focused, or the list is
+' hiding its focus (see ViewAllRowList), as if the list had lost focus.
 sub observeViewAllFocus()
     if m.list = invalid
-        m.list = findViewAllRowList(m.top)
-        if m.list = invalid then return
-        m.list.observeFieldScoped("viewAllFocusedRow", "onViewAllFocusedChanged")
-        m.list.observeFieldScoped("hideFocus", "onViewAllFocusedChanged")
+        m.list = findParentOfType(m.top, ["ViewAllRowList", "ZoomRowList", "MarkupGrid"])
+        if m.list <> invalid
+            m.list.observeFieldScoped("focusedChild", "onViewAllFocusedChanged")
+            if m.list.hasField("viewAllFocusedRow")
+                m.list.observeFieldScoped("viewAllFocusedRow", "onViewAllFocusedChanged")
+                m.list.observeFieldScoped("hideFocus", "onViewAllFocusedChanged")
+            end if
+        end if
     end if
     onViewAllFocusedChanged()
 end sub
 
 sub onViewAllFocusedChanged()
+    if m.list <> invalid then m.listHasFocus = m.list.isInFocusChain()
     focusedRow = m.list?.viewAllFocusedRow
     m.viewAllFocused = focusedRow <> invalid and focusedRow.isSameNode(m.top.itemContent?.getParent())
     ' The list can also hold focus without showing it (see ViewAllRowList.hideFocus).
-    m.viewAllFocused = m.viewAllFocused or m.list.hideFocus
+    m.viewAllFocused = m.viewAllFocused or m.list?.hideFocus = true
     setItemField("rowListHasFocus", m.listHasFocus and not m.viewAllFocused)
 end sub
 
