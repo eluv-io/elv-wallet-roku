@@ -27,5 +27,8 @@ grids, since nothing else opens them). -->
         <!-- The row content node whose View All button is focused, or invalid. Kept here rather
         than on the row itself, since changing a row node makes the list redraw that row. -->
         <field id="viewAllFocusedRow" type="node" />
+        <!-- While true, the list holds focus but nothing in it looks focused. The first key
+        press (other than Back) only reveals the focused card, and turns this off. -->
+        <field id="hideFocus" type="boolean" value="false" />
     </interface>
 </component>

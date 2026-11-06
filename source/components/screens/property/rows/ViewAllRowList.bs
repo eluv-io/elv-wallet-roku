@@ -18,6 +18,11 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
 
+    if m.top.hideFocus and key <> "back"
+        m.top.hideFocus = false
+        return true
+    end if
+
     if m.focusedRow <> invalid
         row = m.focusedRow
         if key = "OK"

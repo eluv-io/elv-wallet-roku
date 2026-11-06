@@ -30,13 +30,14 @@ sub onContentChanged()
     observeViewAllFocus()
 end sub
 
-' While the row's View All button is focused (see ViewAllRowList), its cards drop their
-' focus look, as if the list had lost focus.
+' While the row's View All button is focused, or the list is hiding its focus (see
+' ViewAllRowList), its cards drop their focus look, as if the list had lost focus.
 sub observeViewAllFocus()
     if m.list = invalid
         m.list = findViewAllRowList(m.top)
         if m.list = invalid then return
         m.list.observeFieldScoped("viewAllFocusedRow", "onViewAllFocusedChanged")
+        m.list.observeFieldScoped("hideFocus", "onViewAllFocusedChanged")
     end if
     onViewAllFocusedChanged()
 end sub
@@ -44,6 +45,8 @@ end sub
 sub onViewAllFocusedChanged()
     focusedRow = m.list?.viewAllFocusedRow
     m.viewAllFocused = focusedRow <> invalid and focusedRow.isSameNode(m.top.itemContent?.getParent())
+    ' The list can also hold focus without showing it (see ViewAllRowList.hideFocus).
+    m.viewAllFocused = m.viewAllFocused or m.list.hideFocus
     setItemField("rowListHasFocus", m.listHasFocus and not m.viewAllFocused)
 end sub
 

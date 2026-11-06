@@ -15,8 +15,10 @@
             uri="pkg:/images/busyspinner_hd.png"
             translation="[920, 500]"
         />
+        <!-- Nothing looks focused when landing here, until the first key press. -->
         <ViewAllRowList
             id="rowList"
+            hideFocus="true"
             itemComponentName="SectionItem"
             drawFocusFeedback="false"
             rowDecorationComponentName='["SectionRow"]'
