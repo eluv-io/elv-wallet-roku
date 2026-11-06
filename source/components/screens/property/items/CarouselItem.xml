@@ -14,11 +14,11 @@
     </interface>
     <children>
         <!-- The mask rounds the card's corners. The art and everything drawn over it live
-        inside; the ring is drawn on the same outline outside it. -->
+        inside; the ring and the locked stroke are drawn on the same outline outside it. -->
         <MaskGroup id="mask">
             <Poster id="image" />
             <!-- Unfocused cards sit slightly dimmed (black@0.2) so focus reads as the card
-            lighting up. Locked cards keep a flat black@0.8 instead, focused or not. -->
+            lighting up. Locked cards keep a flat black@0.7 instead, focused or not. -->
             <Rectangle id="dim" color="#000000" opacity="0.0" />
             <!-- Focus lights the card up along its top edge... -->
             <Poster
@@ -31,6 +31,14 @@
             <Poster
                 id="scrim"
                 uri="pkg:/images/card_focus_scrim.png"
+                loadDisplayMode="scaleToFill"
+                opacity="0.0"
+            />
+            <!-- Locked cards darken from the first text line down instead, on top of
+            their flat dim. -->
+            <Poster
+                id="lockedScrim"
+                uri="pkg:/images/card_locked_scrim.png"
                 loadDisplayMode="scaleToFill"
                 opacity="0.0"
             />
@@ -91,6 +99,12 @@
             height="9"
         />
 
+        <Poster
+            id="lockedStroke"
+            uri="pkg:/images/card_ring.9.png"
+            blendColor="#777777"
+            visible="false"
+        />
         <Poster id="ring" uri="pkg:/images/card_ring.9.png" opacity="0.0" />
 
         <!-- Label settings (font, wrap, maxlines, etc) is passed in

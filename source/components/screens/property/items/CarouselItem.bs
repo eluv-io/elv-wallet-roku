@@ -11,7 +11,7 @@ import "pkg:/components/utils/PixelUtil.bs"
 ' Bottom share of the card the focus scrim covers.
 const FOCUS_SCRIM_HEIGHT = 0.64
 const UNFOCUSED_DIM = 0.2
-const LOCKED_DIM = 0.8
+const LOCKED_DIM = 0.7
 ' Live/upcoming tags sit this far from the card's top and right edges.
 const TAG_INSET = 12
 ' Gap between "VIEW PURCHASE OPTIONS" and the first metadata line under it.
@@ -25,6 +25,8 @@ sub init()
     m.dim = m.top.findNode("dim")
     m.sheen = m.top.findNode("sheen")
     m.scrim = m.top.findNode("scrim")
+    m.lockedScrim = m.top.findNode("lockedScrim")
+    m.lockedStroke = m.top.findNode("lockedStroke")
     m.ring = m.top.findNode("ring")
 
     m.overlay = m.top.findNode("overlay")
@@ -82,6 +84,7 @@ sub onContentChanged()
         setupDisplaySettings(display, content.titleLabelSettings)
         updateLiveVideoTag(media)
     end if
+    m.lockedStroke.visible = m.locked and not m.isBanner
 
     onFocusPercentChanged()
 end sub
@@ -93,15 +96,17 @@ sub onFocusPercentChanged()
         return
     end if
     if m.locked = true
-        ' Locked cards keep a flat dim so the CTA reads over any image, instead of the
-        ' regular focus treatment.
+        ' Locked cards keep a flat dim (and a stroke) so the CTA reads over any image,
+        ' instead of the regular focus treatment.
         m.dim.opacity = LOCKED_DIM
         m.sheen.opacity = 0
         m.scrim.opacity = 0
+        m.lockedScrim.opacity = focusPercent
     else
         m.dim.opacity = UNFOCUSED_DIM * (1 - focusPercent)
         m.sheen.opacity = focusPercent
         m.scrim.opacity = focusPercent
+        m.lockedScrim.opacity = 0
     end if
     m.ring.opacity = focusPercent
     m.overlay.opacity = focusPercent
@@ -170,7 +175,7 @@ sub layoutFocusTreatment(width, height)
     m.dim.width = width + overhang
     m.dim.height = height + overhang
 
-    for each node in [m.sheen, m.ring]
+    for each node in [m.sheen, m.ring, m.lockedStroke]
         node.width = width
         node.height = height
     end for
@@ -197,7 +202,7 @@ sub setupAsBanner(bannerImageLink)
     image.uri = UrlUtil.imageLinkToUrl(bannerImageLink, image.height)
     ' The art is fit inside the bounds, so the card's outline isn't the image's - don't round it.
     m.mask.maskUri = ""
-    for each node in [m.dim, m.sheen, m.scrim, m.ring, m.video_icon]
+    for each node in [m.dim, m.sheen, m.scrim, m.lockedScrim, m.ring, m.video_icon]
         node.opacity = 0
     end for
     m.liveTag.visible = false
@@ -242,7 +247,13 @@ sub updateOverlayTextPositions(cardWidth, textPadding)
         cta.width = cardWidth - (textPadding * 2)
         ctaBottom = hasMetadata ? textTop - PURCHASE_OPTIONS_GAP : yOffset
         cta.translation = [textPadding, ctaBottom - cta.boundingRect().height]
+        textTop = cta.translation[1]
     end if
+
+    ' Locked cards darken from the first text line down to the bottom edge.
+    m.lockedScrim.width = cardWidth
+    m.lockedScrim.translation = [0, textTop]
+    m.lockedScrim.height = m.overlay.height - textTop
 end sub
 
 sub updateLiveVideoTag(media)
