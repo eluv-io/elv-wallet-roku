@@ -43,15 +43,17 @@
             uri="pkg:/images/video_icon.png"
         />
 
-        <Rectangle id="liveTag">
+        <Group id="liveTag" visible="false">
+            <Poster id="liveTagBg" uri="pkg:/images/card_tag.9.png" />
+            <Poster id="liveTagBorder" uri="pkg:/images/card_tag_border.9.png" opacity="0.18" />
             <TvLabel
                 id="liveTagText"
                 horizAlign="center"
-                maxLines="2"
-                wrap="true"
-                lineSpacing="0"
+                vertAlign="center"
+                maxLines="1"
+                color="#FFFFFF"
             />
-        </Rectangle>
+        </Group>
 
         <Rectangle id="overlay" color="#00000000" opacity="0.0">
             <TvLabel

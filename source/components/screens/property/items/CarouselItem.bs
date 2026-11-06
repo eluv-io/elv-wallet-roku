@@ -12,6 +12,8 @@ import "pkg:/components/utils/PixelUtil.bs"
 const FOCUS_SCRIM_HEIGHT = 0.64
 const UNFOCUSED_DIM = 0.2
 const LOCKED_DIM = 0.8
+' Live/upcoming tags sit this far from the card's top and right edges.
+const TAG_INSET = 12
 
 sub init()
     m.image = m.top.findNode("image")
@@ -29,6 +31,8 @@ sub init()
     m.metaSubtitle = m.top.findNode("metaSubtitle")
 
     m.liveTag = m.top.findNode("liveTag")
+    m.liveTagBg = m.top.findNode("liveTagBg")
+    m.liveTagBorder = m.top.findNode("liveTagBorder")
     m.liveTagText = m.top.findNode("liveTagText")
 
     m.purchaseOptionsLabel = m.top.findNode("purchaseOptionsLabel")
@@ -194,7 +198,7 @@ sub setupAsBanner(bannerImageLink)
     for each node in [m.dim, m.sheen, m.scrim, m.ring, m.video_icon]
         node.opacity = 0
     end for
-    m.liveTag.opacity = 0.0
+    m.liveTag.visible = false
 end sub
 
 sub updateOverlayTexts(display)
@@ -229,72 +233,46 @@ sub updateOverlayTextPositions(cardWidth, textPadding)
 end sub
 
 sub updateLiveVideoTag(media)
-    bg = m.liveTag
-    if media?.live_video <> true
-        bg.opacity = 0.0
+    tag = m.liveTag
+    if media?.live_video <> true or MediaItemUtils.isEndedLive(media)
+        ' Ended live videos: design TBD (maybe it won't even show in the first place)
+        tag.visible = false
         return
     end if
+    tag.visible = true
 
-    bg.opacity = 1.0
     label = m.liveTagText
-
-    hPadding = 0
-    vPadding = 0
-    width = 0
-    height = 0
+    bg = m.liveTagBg
+    border = m.liveTagBorder
     label.width = 0
     label.height = 0
-    if MediaItemUtils.isEndedLive(media)
-        ' Live video ended. design TBD (maybe it won't even show in the first place)
-        bg.opacity = 0.0
-    else if MediaItemUtils.isStartedLive(media)
+    if MediaItemUtils.isStartedLive(media)
         ' Live now. started but not ended
-        bg.color = "#ff0000"
-        label.update({
-            text: "LIVE"
-            numLines: 1
-            fontStyle: "20_bold"
-            color: "#ffffff"
-        })
-        hPadding = 9
-        vPadding = 6
-
-        rect = label.boundingRect()
-        width = rect.width
-        height = rect.height
+        label.update({ text: "LIVE", fontStyle: "14_bold" })
+        bg.blendColor = "#E11D2A"
+        bg.opacity = 1.0
+        border.visible = false
+        hPadding = 8
+        height = 19
     else
-        ' Not started - Upcoming
-        bg.color = "#272727"
+        ' Not started - Upcoming: only the start time, on a translucent black pill.
         timestamp = getStartTimeString(media)
-        label.update({
-            text: timestamp
-            numLines: 2
-            fontStyle: "15_medium"
-            color: "#B3B3B3"
-        })
-        ' Assume [timestamp] is longer than UPCOMING and measure width.
-        ' For some reason, roku doesn't measure width correctly when string includes a line break
-        hPadding = 12
-        vPadding = 3
-
-        ' Measure width first, while only the longest line is set as text
-        width = label.boundingRect().width
-        ' update label to full 2 lines string, so we can correctly measure height
-        label.text = "UPCOMING" + chr(10) + timestamp
-        height = label.boundingRect().height
+        label.update({ text: timestamp ?? "UPCOMING", fontStyle: "14_medium" })
+        bg.blendColor = "#000000"
+        bg.opacity = 0.7
+        border.visible = true
+        hPadding = 7
+        height = 23
     end if
 
-    bg.width = width + (hPadding * 2)
-    bg.height = height + (vPadding * 2)
-    label.translation = [hPadding, vPadding]
-    label.width = width
-    label.height = height
+    width = label.boundingRect().width + (hPadding * 2)
+    for each node in [bg, border, label]
+        node.width = width
+        node.height = height
+    end for
 
-    ' Place tag in lower right corner
-    bg.translation = [
-        m.image.width - bg.width - 30,
-        m.image.height - bg.height - 30
-    ]
+    ' Place tag in the top right corner
+    tag.translation = [m.image.width - width - TAG_INSET, TAG_INSET]
 end sub
 
 function getStartTimeString(media)
