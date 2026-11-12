@@ -1,0 +1,124 @@
+import "pkg:/components/utils/Toast.bs"
+import "pkg:/components/utils/Logger.bs"
+import "pkg:/components/utils/str.bs"
+import "pkg:/components/http/apis/PropertyApi.bs"
+import "pkg:/components/stores/permissions/PermissionsResolver.bs"
+import "pkg:/components/screens/property/CarouselHelpers.bs"
+
+' CTA buttons defined on a hero item's "actions", like tvOS's HeroAction.
+namespace HeroActions
+    ' The server also defines "sign_in", "show_purchase" and "video" behaviors, which tvOS doesn't support yet either.
+    const SUPPORTED_BEHAVIORS = {
+        "media_link": 1, "page_link": 1, "link": 1, "property_link": 1, "subproperty_link": 1
+    }
+
+    ' The actions of [heroItem] that should get a button on TV.
+    function parse(heroItem) as object
+        actions = []
+        for each json in heroItem?.actions ?? []
+            action = _parseAction(json)
+            if action <> invalid then actions.push(action)
+        end for
+        return actions
+    end function
+
+    ' Returns invalid for actions we can't render or act on (unsupported behavior, no button text,
+    ' no link target, or hidden from TVs).
+    ' Text and styling come only from the action's "button" object - the top-level
+    ' "text"/"label"/"colors"/"border_radius" fields are a legacy spec the server still sends with
+    ' stale defaults, and "button_style" is ignored by agreement (same as tvOS).
+    function _parseAction(json)
+        behavior = json?.behavior
+        if not SUPPORTED_BEHAVIORS.doesExist(behavior ?? "") then return invalid
+        if json.hide_on_tv = true then return invalid
+
+        button = json.button ?? {}
+        if strNullOrEmpty(button.text) then return invalid
+
+        ' Like section items, the server doesn't clear the link fields that don't apply to the
+        ' current behavior, so only read the one that does.
+        action = { id: json.id, behavior: behavior }
+        if behavior = "media_link"
+            action.mediaId = _nonEmpty(json.media_id)
+        else if behavior = "page_link"
+            action.pageId = _nonEmpty(json.page_id)
+        else if behavior = "link"
+            action.url = _nonEmpty(json.url)
+        else if behavior = "property_link"
+            ' The server sends a slug here, which the property endpoint accepts in place of an id.
+            action.propertyId = _nonEmpty(json.property)
+            ' A page alone has nothing to navigate to.
+            if action.propertyId <> invalid then action.pageId = _nonEmpty(json.property_page)
+        else if behavior = "subproperty_link"
+            action.propertyId = _nonEmpty(json.subproperty)
+            if action.propertyId <> invalid then action.pageId = _nonEmpty(json.subproperty_page)
+        end if
+        if action.mediaId = invalid and action.pageId = invalid and action.propertyId = invalid and action.url = invalid
+            Logger.log(`Ignoring hero action with no click target (id=${json.id})`)
+            return invalid
+        end if
+
+        action.append({
+            text: button.text
+            backgroundColor: _nonEmpty(button.background_color) ?? "#FFFFFF"
+            textColor: _nonEmpty(button.text_color) ?? "#000000"
+            borderColor: _nonEmpty(button.border_color)
+        })
+        return action
+    end function
+
+    ' [permissionContext] is the hero section's { propertyId, pageId, sectionId }, and
+    ' [parentPermissions] its resolved content permissions.
+    sub onClicked(action, property, permissionContext, parentPermissions)
+        Logger.log(`Hero action clicked (id=${action.id})`)
+        behavior = action.behavior
+        if behavior = "media_link"
+            _onMediaLinkClicked(action, property, permissionContext, parentPermissions)
+        else if behavior = "page_link"
+            CarouselHelpers._navigateToPage(property.id, action.pageId)
+        else if behavior = "property_link" or behavior = "subproperty_link"
+            CarouselHelpers._navigateToPage(action.propertyId, action.pageId)
+        else if behavior = "link"
+            qrView = createObject("roSGNode", "ExternalContentQrDialog")
+            qrView.showLinkText = true
+            qrView.includeToken = false
+            qrView.link = action.url
+            createObject("roSGNode", "FullscreenDialog").showView = qrView
+        end if
+    end sub
+
+    ' media_link actions only carry the id of their target, so the media item has to be fetched
+    ' before we know where to go. Then it's handled like a card tap, so live/upcoming/unauthorized
+    ' media behave the same as they do from a carousel.
+    sub _onMediaLinkClicked(action, property, permissionContext, parentPermissions)
+        context = { action: action, property: property, permissionContext: permissionContext, parentPermissions: parentPermissions }
+        promises.chain(PropertyApi.getMediaItems(property.id, [action.mediaId]), context).then(sub(result, context)
+            media = result.json?.contents?[0]
+            if media = invalid
+                Toast.show("Media not found")
+                return
+            end if
+            ' Wrap the media in a fake section item (like MediaGrid does) so permissions resolve
+            ' against the hero section, and the carousel click handling can take it from there.
+            itemContext = { sectionItemId: `hero-action-${context.action.id}`, mediaItemId: media.id }
+            itemContext.append(context.permissionContext)
+            sectionItem = {
+                id: itemContext.sectionItemId
+                "type": "media"
+                media: media
+                _permissionContext: itemContext
+            }
+            fakeSection = { id: `hero-action-section-${context.action.id}`, content: [sectionItem] }
+            PermissionResolver.resolvePermissions(fakeSection, context.parentPermissions, context.property.permission_auth_state)
+            CarouselHelpers.onSectionItemClicked(fakeSection.content[0], context.property)
+        end sub).catch(sub(err, context)
+            Logger.log(`Failed to fetch hero action media (id=${context.action.mediaId}): ${err}`)
+            Toast.show("Failed to load media")
+        end sub)
+    end sub
+
+    function _nonEmpty(value)
+        if strNullOrEmpty(value) then return invalid
+        return value
+    end function
+end namespace

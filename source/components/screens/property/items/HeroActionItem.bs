@@ -1,0 +1,40 @@
+const FOCUS_SCALE = 1.05
+
+sub init()
+    m.bg = m.top.findNode("bg")
+    m.border = m.top.findNode("border")
+    m.label = m.top.findNode("label")
+end sub
+
+sub onContentChanged()
+    action = m.top.content.action
+    m.label.text = action.text
+    m.label.color = action.textColor
+    m.bg.blendColor = action.backgroundColor
+    onFocusChanged()
+end sub
+
+sub onSizeChanged()
+    width = m.top.width
+    height = m.top.height
+    for each node in [m.bg, m.border, m.label]
+        node.width = width
+        node.height = height
+    end for
+    m.top.scaleRotateCenter = [width / 2, height / 2]
+end sub
+
+sub onFocusChanged()
+    focusPercent = m.top.rowListHasFocus ? m.top.focusPercent : 0
+    scale = 1 + (FOCUS_SCALE - 1) * focusPercent
+    m.top.scale = [scale, scale]
+
+    borderColor = m.top.content?.action?.borderColor
+    if focusPercent > 0.5
+        m.border.blendColor = "#FFFFFF"
+        m.border.visible = true
+    else
+        m.border.blendColor = borderColor ?? "#FFFFFF"
+        m.border.visible = borderColor <> invalid
+    end if
+end sub

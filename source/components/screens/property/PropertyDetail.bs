@@ -8,6 +8,7 @@ import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/MediaItemUtil.bs"
 import "pkg:/components/stores/permissions/PermissionUtil.bs"
 import "pkg:/components/screens/property/CarouselHelpers.bs"
+import "pkg:/components/screens/property/HeroActions.bs"
 import "pkg:/components/utils/CustomBuild.bs"
 import "pkg:/components/utils/Time.bs"
 import "pkg:/components/stores/stores.bs"
@@ -312,8 +313,12 @@ end function
 function createHeroSections(section, decorations)
     dummyLabel = m.dummyLabel
     items = section.hero_items ?? []
+    ' Like tvOS, only the first hero item's actions get buttons.
+    actions = HeroActions.parse(items[0])
     rows = []
-    for each item in items
+    for i = 0 to items.count() - 1
+        item = items[i]
+        hasActions = (i = 0 and actions.count() > 0)
         if item.display?.logo <> invalid
             ' Create banner from Hero logo
             decorations.push({
@@ -387,14 +392,44 @@ function createHeroSections(section, decorations)
                     content: labelSettings
                 })
             end if
-            ' Whether or not Description is focusable, add a spacer before the next line
+            ' Whether or not Description is focusable, add a spacer before the next line.
+            ' Buttons sit closer to the text they belong to.
             decorations.push({
                 "type": "Spacer"
-                height: 72
+                height: hasActions ? 0 : 72
             })
+        end if
+
+        if hasActions
+            rows.push(createHeroActionsRow(section, actions, decorations))
         end if
     end for
     return rows
+end function
+
+' A row of the hero's CTA buttons. Takes any pending [decorations] (the hero's logo/title/description).
+function createHeroActionsRow(section, actions, decorations)
+    height = 60
+    hPadding = 28
+    dummyLabel = m.dummyLabel
+    row = createNewSection()
+    for each action in actions
+        dummyLabel.update({ text: action.text, fontStyle: "28_bold", maxLines: 1, wrap: false, width: 0 })
+        width = dummyLabel.boundingRect().width + hPadding * 2
+        node = row.createChild("AAContentNode")
+        node.update({
+            aa: {
+                "type": "HeroActionItem"
+                action: action
+                parentPermissions: section.permissions?._content
+                permissionContext: { propertyId: m.top.property.id, pageId: m.page.id, sectionId: section.id }
+            }
+            aspectRatio: width / height
+        }, true)
+    end for
+    row.update({ desiredHeight: height }, true)
+    dumpDecorations(row, decorations)
+    return row
 end function
 
 function createNewSection(display = invalid)
@@ -411,6 +446,8 @@ sub onSectionItemSelected(event)
     itemType = item.aa.type
     if itemType = "CarouselItem"
         CarouselHelpers.onSectionItemClicked(item.aa.item, m.top.property)
+    else if itemType = "HeroActionItem"
+        HeroActions.onClicked(item.aa.action, m.top.property, item.aa.permissionContext, item.aa.parentPermissions)
     else if itemType = "TextItem"
         dialog = createObject("roSGNode", "StandardMessageDialog")
         name = m.top.property.title

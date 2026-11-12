@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A hero item's CTA button (see HeroActions.bs). It keeps the colors the Property owner picked
+even when focused, so focus is shown with a scale-up and a white border instead of a color swap. -->
+<component name="HeroActionItem" extends="Group">
+    <interface>
+        <field id="content" type="assocArray" onChange="onContentChanged" />
+
+        <field id="width" type="float" onChange="onSizeChanged" />
+        <field id="height" type="float" onChange="onSizeChanged" />
+
+        <field id="focusPercent" type="float" onChange="onFocusChanged" />
+        <!-- The list keeps focusPercent at 1 on its last focused item after focus leaves it. -->
+        <field id="rowListHasFocus" type="boolean" onChange="onFocusChanged" />
+    </interface>
+    <children>
+        <!-- The owner's border_radius isn't applied: Roku can't round corners at runtime, so
+        this uses the card tags' fixed small radius (close to the 5px default). -->
+        <Poster id="bg" uri="pkg:/images/card_tag.9.png" />
+        <Poster id="border" uri="pkg:/images/card_tag_border.9.png" visible="false" />
+        <TvLabel
+            id="label"
+            fontStyle="28_bold"
+            horizAlign="center"
+            vertAlign="center"
+            maxLines="1"
+        />
+    </children>
+</component>
