@@ -260,7 +260,8 @@ namespace CarouselHelpers
             row = content.getChild(i)
             itemHeight = row.desiredHeight ?? 200
             rowHeight = itemHeight + SectionConstants.SECTION_TOP_PADDING + bottomPadding
-            if strNotEmpty(row.title)
+            ' A View All button needs the title line even when the row has no title
+            if strNotEmpty(row.title) or row.viewAllSection <> invalid
                 rowHeight += titleFontHeight + 36 ' a lil' extra padding below title
             end if
 

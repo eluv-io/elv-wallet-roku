@@ -74,8 +74,12 @@ sub layoutViewAll(content)
         node.height = height
     end for
 
+    hasTitle = strNotEmpty(m.title.text)
+    ' Without a title, still center on the (empty) title line
+    if not hasTitle then m.title.text = "A"
     titleRect = m.title.boundingRect()
-    x = strNotEmpty(m.title.text) ? titleRect.width + VIEW_ALL_TITLE_GAP : 0
+    if not hasTitle then m.title.text = ""
+    x = hasTitle ? titleRect.width + VIEW_ALL_TITLE_GAP : 0
     m.viewAll.translation = [x, m.title.translation[1] + (titleRect.height - height) / 2]
 
     if m.list = invalid
