@@ -22,6 +22,8 @@
         <field id="saveState" type="assocarray" onChange="procedureObjectChange" />
 
         <function name="runProcedure" />
+        <!-- Added for the header links menu: the stack's views, bottom to top -->
+        <function name="getViews" />
     </interface>
 
     <script type="text/brightscript" uri="ViewManager.brs" />

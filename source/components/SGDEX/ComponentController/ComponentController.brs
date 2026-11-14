@@ -407,3 +407,8 @@ function FindElementIndexInArray(array as object, value as object) as integer
     end for
     return -1
 end function
+
+' Added for the header links menu: the active stack's views, bottom to top.
+function getViews(_ = invalid) as object
+    return m.top.ViewManager.callFunc("getViews", invalid)
+end function

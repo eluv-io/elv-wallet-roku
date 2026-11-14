@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The Property page's header menu: a pill naming the current page, which opens a list of the
+    Property's header links, headed by a "Home" item for its main page. See HeaderLinks.bs.
+    Everything is laid out in screen x coordinates, right-aligned at [rightEdge].
+-->
+<component name="HeaderLinksMenu" extends="Group">
+    <interface>
+        <!-- From HeaderLinks.menuItems(). The first is Home. -->
+        <field id="items" type="array" onChange="onItemsChanged" />
+        <!-- The pill's right edge. It grows to the left from here. -->
+        <field id="rightEdge" type="float" onChange="layoutPill" />
+        <field id="itemSelected" type="assocarray" alwaysNotify="true" />
+    </interface>
+
+    <children>
+        <Group id="pill">
+            <Poster id="pillBg" uri="pkg:/images/header_menu/pill.9.png" height="60" />
+            <!-- Shown while the menu is open -->
+            <Poster id="pillRing" uri="pkg:/images/header_menu/pill_ring.9.png" height="60" blendColor="#868686" visible="false" />
+            <Poster id="pillHomeIcon" uri="pkg:/images/header_menu/home.png" width="30" height="33" />
+            <Poster id="pillLinkIcon" width="40" height="40" loadDisplayMode="scaleToFit" />
+            <!-- Clips the text, which is revealed by widening the clip as the pill grows -->
+            <Group id="pillTextClip">
+                <TvLabel id="pillText" fontStyle="24_medium" height="60" vertAlign="center" maxLines="1" wrap="false" />
+            </Group>
+            <Poster id="chevron" uri="pkg:/images/header_menu/chevron_down.png" width="27" height="15" />
+        </Group>
+
+        <Group id="menu" visible="false" opacity="0">
+            <Poster id="menuBg" uri="pkg:/images/header_menu/menu_bg.9.png" blendColor="#050505" opacity="0.9" />
+            <Group id="rows" />
+        </Group>
+
+        <!-- Not drawn: the pill's expand animation drives its opacity, which lays the pill out. -->
+        <Rectangle id="expansion" width="0" height="0" opacity="0" />
+
+        <Animation id="expandAnimation" duration="0.2" easeFunction="inOutQuad" repeat="false">
+            <FloatFieldInterpolator id="expandInterpolator" key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="expansion.opacity" />
+        </Animation>
+        <Animation id="fadeAnimation" duration="0.15" easeFunction="inOutQuad" repeat="false">
+            <FloatFieldInterpolator id="fadeInterpolator" key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="menu.opacity" />
+        </Animation>
+    </children>
+</component>

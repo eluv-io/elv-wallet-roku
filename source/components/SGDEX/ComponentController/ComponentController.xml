@@ -74,6 +74,9 @@
          -->
         <function name="show" />
 
+        <!-- Added for the header links menu: the active stack's views, bottom to top -->
+        <function name="getViews" />
+
         <!-- @Public -->
         <!-- 
             A function that allows to set up the view and initiate related content manager prior adding it to

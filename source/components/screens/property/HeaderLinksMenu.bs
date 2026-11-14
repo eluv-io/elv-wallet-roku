@@ -1,0 +1,326 @@
+import "pkg:/components/utils/NodeUtil.bs"
+
+' Sizes match the tvOS design (both are 1920 wide), except the pill's height, which matches the
+' page's other action buttons (60).
+const PILL_HEIGHT = 60
+const PILL_PADDING = 28
+const PILL_GAP = 20
+const CHEVRON_WIDTH = 27
+const CHEVRON_HEIGHT = 15
+const PILL_HOME_ICON_WIDTH = 30
+const PILL_HOME_ICON_HEIGHT = 33
+const PILL_LINK_ICON_SIZE = 40
+const MIN_WIDTH = 276
+const MAX_WIDTH = 364
+const MENU_GAP = 9
+const MENU_VERTICAL_PADDING = 14
+const ROW_HEIGHT = 66
+const ROW_SPACING = 8
+const ROW_PADDING = 51
+const ROW_ICON_GAP = 21
+const ROW_HOME_ICON_WIDTH = 36
+const ROW_HOME_ICON_HEIGHT = 40
+const ROW_LINK_ICON_SIZE = 48
+' How far the focused row's highlight extends past the menu's edges.
+const ROW_OVERHANG = 13
+const CHECKMARK_X = 14
+
+sub init()
+    m.isOpen = false
+    m.isFocused = false
+    m.focusIndex = 0
+    m.menuWidth = MIN_WIDTH
+
+    m.pillBg = m.top.findNode("pillBg")
+    m.pillRing = m.top.findNode("pillRing")
+    m.pillHomeIcon = m.top.findNode("pillHomeIcon")
+    m.pillLinkIcon = m.top.findNode("pillLinkIcon")
+    m.pillTextClip = m.top.findNode("pillTextClip")
+    m.pillText = m.top.findNode("pillText")
+    m.chevron = m.top.findNode("chevron")
+    m.menu = m.top.findNode("menu")
+    m.menuBg = m.top.findNode("menuBg")
+    m.rows = m.top.findNode("rows")
+    m.expansion = m.top.findNode("expansion")
+    m.expandAnimation = m.top.findNode("expandAnimation")
+    m.expandInterpolator = m.top.findNode("expandInterpolator")
+    m.fadeAnimation = m.top.findNode("fadeAnimation")
+    m.fadeInterpolator = m.top.findNode("fadeInterpolator")
+
+    ' Not attached to the screen. Used to measure text.
+    m.measureLabel = createObject("roSGNode", "TvLabel")
+    m.measureLabel.fontStyle = "24_medium"
+    m.measureLabel.maxLines = 1
+    m.measureLabel.wrap = false
+
+    m.top.focusable = true
+    observe(m.top, "focusedChild", onFocusChanged)
+    observe(m.expansion, "opacity", layoutPill)
+    observe(m.fadeAnimation, "state", sub()
+        if m.fadeAnimation.state = "stopped" and not m.isOpen then m.menu.visible = false
+    end sub)
+end sub
+
+sub onItemsChanged()
+    items = m.top.items ?? []
+    if items.count() = 0 then return
+
+    ' Wide enough for the widest row, within the min and max. Rows that don't fit truncate.
+    ' The expanded pill matches it.
+    widest = 0
+    for each item in items
+        width = ROW_PADDING * 2 + _textWidth(item.text)
+        iconWidth = _rowIconWidth(item)
+        if iconWidth > 0 then width += iconWidth + ROW_ICON_GAP
+        if width > widest then widest = width
+    end for
+    m.menuWidth = _clamp(widest, MIN_WIDTH, MAX_WIDTH)
+
+    ' On a page that's neither Home nor a link, nothing is checked and the pill shows Home.
+    m.pillItem = items[0]
+    for each item in items
+        if item.isCurrent then m.pillItem = item
+    end for
+    m.pillText.text = m.pillItem.text
+    m.pillHomeIcon.visible = m.pillItem.isHome
+    m.pillLinkIcon.visible = not m.pillItem.isHome and m.pillItem.iconUrl <> invalid
+    if m.pillLinkIcon.visible then m.pillLinkIcon.uri = m.pillItem.iconUrl
+
+    buildRows(items)
+    updateStyle()
+    layoutPill()
+end sub
+
+' Lays the pill out for its current expansion (0 collapsed, 1 expanded). Its width, the text
+' reveal and where its content is centered all derive from it, so they animate in sync.
+sub layoutPill()
+    if m.pillItem = invalid then return
+    progress = m.expansion.opacity
+    rightEdge = m.top.rightEdge
+
+    if m.pillItem.isHome
+        iconWidth = PILL_HOME_ICON_WIDTH
+        iconHeight = PILL_HOME_ICON_HEIGHT
+        iconNode = m.pillHomeIcon
+    else if m.pillItem.iconUrl <> invalid
+        iconWidth = PILL_LINK_ICON_SIZE
+        iconHeight = PILL_LINK_ICON_SIZE
+        iconNode = m.pillLinkIcon
+    else
+        iconWidth = 0
+        iconHeight = 0
+        iconNode = invalid
+    end if
+    hasIcon = iconNode <> invalid
+    textSpacing = 0
+    if hasIcon then textSpacing = PILL_GAP
+
+    ' What's left for the text once the padding, chevron and icon are taken out.
+    textRoom = m.menuWidth - PILL_PADDING * 2 - CHEVRON_WIDTH - PILL_GAP - iconWidth - textSpacing
+    textWidth = _min(_textWidth(m.pillItem.text), textRoom)
+    ' Collapsed, the pill shows the page's icon, or its name when there's no icon.
+    reveal = 1.0
+    if hasIcon then reveal = progress
+    collapsedContent = textWidth
+    if hasIcon then collapsedContent = iconWidth
+    collapsedWidth = PILL_PADDING * 2 + collapsedContent + PILL_GAP + CHEVRON_WIDTH
+    width = collapsedWidth + (m.menuWidth - collapsedWidth) * progress
+    left = rightEdge - width
+
+    m.pillBg.translation = [left, 0]
+    m.pillBg.width = width
+    m.pillRing.translation = [left, 0]
+    m.pillRing.width = width
+
+    ' Icon and text are centered together in the space left of the chevron. The text is laid out
+    ' at a fixed width and revealed by widening a clip around it, so it slides in with the pill's
+    ' edge instead of appearing over the chevron.
+    areaWidth = width - PILL_PADDING * 2 - CHEVRON_WIDTH - PILL_GAP
+    revealWidth = (textSpacing + textWidth) * reveal
+    unitLeft = left + PILL_PADDING + (areaWidth - iconWidth - revealWidth) / 2
+    if hasIcon then iconNode.translation = [unitLeft, (PILL_HEIGHT - iconHeight) / 2]
+    m.pillTextClip.translation = [unitLeft + iconWidth, 0]
+    m.pillTextClip.clippingRect = [0, 0, revealWidth, PILL_HEIGHT]
+    m.pillText.translation = [textSpacing, 0]
+    m.pillText.width = textWidth
+    m.chevron.translation = [left + width - PILL_PADDING - CHEVRON_WIDTH, (PILL_HEIGHT - CHEVRON_HEIGHT) / 2]
+
+    ' The menu opens below the expanded pill, left-aligned with it.
+    m.menu.translation = [rightEdge - m.menuWidth, PILL_HEIGHT + MENU_GAP]
+end sub
+
+sub buildRows(items)
+    m.rows.removeChildrenIndex(m.rows.getChildCount(), 0)
+    width = m.menuWidth
+    for i = 0 to items.count() - 1
+        item = items[i]
+        row = m.rows.createChild("Group")
+        row.translation = [0, MENU_VERTICAL_PADDING + i * (ROW_HEIGHT + ROW_SPACING)]
+
+        highlight = row.createChild("Poster")
+        highlight.uri = "pkg:/images/header_menu/row_highlight.9.png"
+        highlight.blendColor = "#393939"
+        highlight.translation = [-ROW_OVERHANG, 0]
+        highlight.width = width + ROW_OVERHANG * 2
+        highlight.height = ROW_HEIGHT
+
+        ' Dimmed unless focused
+        content = row.createChild("Group")
+
+        ' In a fixed spot in the leading margin, so it doesn't move the row's content.
+        checkmark = content.createChild("Poster")
+        checkmark.uri = "pkg:/images/header_menu/checkmark.png"
+        checkmark.blendColor = "#959595"
+        checkmark.width = 20
+        checkmark.height = 16
+        checkmark.translation = [CHECKMARK_X, (ROW_HEIGHT - 16) / 2]
+        checkmark.visible = item.isCurrent
+
+        ' Icon and text are centered together.
+        iconWidth = _rowIconWidth(item)
+        iconSpace = 0
+        if iconWidth > 0 then iconSpace = iconWidth + ROW_ICON_GAP
+        textWidth = _min(_textWidth(item.text), width - ROW_PADDING * 2 - iconSpace)
+        unitLeft = (width - iconSpace - textWidth) / 2
+        if item.isHome
+            icon = content.createChild("Poster")
+            icon.uri = "pkg:/images/header_menu/home.png"
+            icon.width = ROW_HOME_ICON_WIDTH
+            icon.height = ROW_HOME_ICON_HEIGHT
+            icon.translation = [unitLeft, (ROW_HEIGHT - ROW_HOME_ICON_HEIGHT) / 2]
+        else if item.iconUrl <> invalid
+            icon = content.createChild("Poster")
+            icon.loadDisplayMode = "scaleToFit"
+            icon.uri = item.iconUrl
+            icon.width = ROW_LINK_ICON_SIZE
+            icon.height = ROW_LINK_ICON_SIZE
+            icon.translation = [unitLeft, (ROW_HEIGHT - ROW_LINK_ICON_SIZE) / 2]
+        end if
+        label = content.createChild("TvLabel")
+        label.fontStyle = "24_medium"
+        label.text = item.text
+        label.maxLines = 1
+        label.wrap = false
+        label.width = textWidth
+        label.height = ROW_HEIGHT
+        label.vertAlign = "center"
+        label.translation = [unitLeft + iconSpace, 0]
+    end for
+
+    m.menuBg.width = width
+    m.menuBg.height = MENU_VERTICAL_PADDING * 2 + items.count() * ROW_HEIGHT + (items.count() - 1) * ROW_SPACING
+    updateRows()
+end sub
+
+sub updateRows()
+    for i = 0 to m.rows.getChildCount() - 1
+        row = m.rows.getChild(i)
+        focused = i = m.focusIndex
+        row.getChild(0).visible = focused ' highlight
+        row.getChild(1).opacity = focused ? 1.0 : 0.5 ' content
+    end for
+end sub
+
+sub onFocusChanged()
+    focused = m.top.isInFocusChain()
+    if focused = m.isFocused then return
+    m.isFocused = focused
+    updateStyle()
+    ' The menu keeps focus here while it's open, so it never collapses the pill on its way out.
+    if not m.isOpen then animateExpansion(focused)
+end sub
+
+sub updateStyle()
+    if m.isOpen
+        m.pillBg.blendColor = "#070809"
+        contentColor = "#FFFFFF"
+        chevronColor = "#868686"
+    else if m.isFocused
+        m.pillBg.blendColor = "#FFFFFF"
+        contentColor = "#2D2D2D"
+        chevronColor = "#2D2D2D"
+    else
+        m.pillBg.blendColor = "#2D2D2D"
+        contentColor = "#FFFFFF"
+        chevronColor = "#868686"
+    end if
+    m.pillRing.visible = m.isOpen
+    m.pillHomeIcon.blendColor = contentColor
+    m.pillText.color = contentColor
+    m.chevron.blendColor = chevronColor
+end sub
+
+sub animateExpansion(expand as boolean)
+    target = 0.0
+    if expand then target = 1.0
+    m.expandAnimation.control = "stop"
+    m.expandInterpolator.keyValue = [m.expansion.opacity, target]
+    m.expandAnimation.control = "start"
+end sub
+
+sub setOpen(open as boolean)
+    m.isOpen = open
+    if open
+        m.focusIndex = 0
+        items = m.top.items
+        for i = 0 to items.count() - 1
+            if items[i].isCurrent then m.focusIndex = i
+        end for
+        updateRows()
+        m.menu.visible = true
+    end if
+    updateStyle()
+    m.fadeAnimation.control = "stop"
+    target = 0.0
+    if open then target = 1.0
+    m.fadeInterpolator.keyValue = [m.menu.opacity, target]
+    m.fadeAnimation.control = "start"
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if not m.isOpen
+        if key = "OK"
+            setOpen(true)
+            return true
+        end if
+        return false
+    end if
+
+    ' Focus stays in the open menu: only Back or choosing an item closes it.
+    if key = "up"
+        if m.focusIndex > 0 then m.focusIndex -= 1
+        updateRows()
+    else if key = "down"
+        if m.focusIndex < m.top.items.count() - 1 then m.focusIndex += 1
+        updateRows()
+    else if key = "OK"
+        setOpen(false)
+        m.top.itemSelected = m.top.items[m.focusIndex]
+    else if key = "back"
+        setOpen(false)
+    end if
+    return true
+end function
+
+function _rowIconWidth(item) as integer
+    if item.isHome then return ROW_HOME_ICON_WIDTH
+    if item.iconUrl <> invalid then return ROW_LINK_ICON_SIZE
+    return 0
+end function
+
+function _textWidth(text as string) as float
+    m.measureLabel.text = text
+    return m.measureLabel.boundingRect().width + 1
+end function
+
+function _min(a, b)
+    if a < b then return a
+    return b
+end function
+
+function _clamp(value, low, high)
+    if value < low then return low
+    if value > high then return high
+    return value
+end function

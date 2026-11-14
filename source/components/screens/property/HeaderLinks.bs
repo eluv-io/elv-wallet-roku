@@ -1,0 +1,169 @@
+import "pkg:/components/utils/Logger.bs"
+import "pkg:/components/utils/str.bs"
+import "pkg:/components/utils/UrlUtil.bs"
+import "pkg:/components/utils/RouterUtils.bs"
+
+' A Property's "header_links", shown in the header menu at the top of its pages (like tvOS's
+' PropertyHeaderLinksMenu).
+namespace HeaderLinks
+    ' "media_link" isn't here on purpose: it needs the media fetched before it can be opened, and no
+    ' property uses it in the header yet. The server also defines "sign_in" and others.
+    const SUPPORTED_BEHAVIORS = { "page_link": 1, "link": 1, "property_link": 1, "subproperty_link": 1 }
+
+    ' The menu's items: a "Home" item for the Property's main page, then the header links that can
+    ' be shown. Empty when there are no links to show besides Home.
+    ' Each item is { id, text, iconUrl, isHome, isCurrent, target }.
+    function menuItems(property, currentPageId, isLoggedIn as boolean) as object
+        links = []
+        for each json in property?.header_links ?? []
+            link = _parseLink(json, isLoggedIn)
+            if link <> invalid then links.push(link)
+        end for
+        if links.count() = 0 then return []
+
+        isHome = currentPageId = invalid or currentPageId = property.main_page?.id
+        currentLinkId = invalid
+        if not isHome
+            for each link in links
+                if link.target.behavior = "page_link" and link.target.pageId = currentPageId
+                    currentLinkId = link.id
+                    exit for
+                end if
+            end for
+        end if
+
+        items = [{ id: "home", text: "Home", iconUrl: invalid, isHome: true, isCurrent: isHome, target: invalid }]
+        for each link in links
+            link.isHome = false
+            link.isCurrent = link.id = currentLinkId
+            items.push(link)
+        end for
+        return items
+    end function
+
+    ' Returns invalid for links we can't show: no text, unsupported behavior, no target, kept off
+    ' TVs by the property owner, or hidden for the current sign-in state.
+    ' "text_color" is ignored on purpose: all links share one color, regardless of config.
+    function _parseLink(json, isLoggedIn as boolean)
+        behavior = json?.behavior ?? ""
+        if not SUPPORTED_BEHAVIORS.doesExist(behavior) then return invalid
+        if json.hide_on_tv = true then return invalid
+        if strNullOrEmpty(json.text) then return invalid
+        if json.visibility = "authenticated" and not isLoggedIn then return invalid
+        if json.visibility = "unauthenticated" and isLoggedIn then return invalid
+
+        ' The server doesn't clear the link fields that don't apply to the current behavior, so
+        ' only read the one that does.
+        target = { behavior: behavior }
+        if behavior = "page_link"
+            target.pageId = _nonEmpty(json.page_id)
+        else if behavior = "link"
+            target.url = _nonEmpty(json.url)
+        else if behavior = "property_link"
+            ' The server sends a slug here, which the property endpoint accepts in place of an id.
+            target.propertyId = _nonEmpty(json.property)
+            ' A page alone has nothing to navigate to.
+            if target.propertyId <> invalid then target.pageId = _nonEmpty(json.property_page)
+        else if behavior = "subproperty_link"
+            target.propertyId = _nonEmpty(json.subproperty)
+            if target.propertyId <> invalid then target.pageId = _nonEmpty(json.subproperty_page)
+        end if
+        if target.pageId = invalid and target.propertyId = invalid and target.url = invalid
+            Logger.log(`Ignoring header link with no target (id=${json.id})`)
+            return invalid
+        end if
+
+        iconUrl = invalid
+        if json.icon <> invalid then iconUrl = UrlUtil.imageLinkToUrl(json.icon, 48)
+        return { id: json.id, text: json.text, iconUrl: iconUrl, target: target }
+    end function
+
+    ' Header link pages sit directly on top of the Property's Home: opening one replaces whichever
+    ' page is above Home, and choosing Home clears the stack back down to it.
+    sub onItemSelected(item, property)
+        Logger.log(`Header link selected (id=${item.id})`)
+        if item.isCurrent then return ' Already there.
+
+        target = item.target
+        if target?.behavior = "link"
+            ' A dialog over the current page, rather than a page of its own.
+            qrView = createObject("roSGNode", "ExternalContentQrDialog")
+            qrView.showLinkText = true
+            qrView.includeToken = false
+            qrView.link = target.url
+            createObject("roSGNode", "FullscreenDialog").showView = qrView
+            return
+        end if
+
+        destination = invalid
+        if not item.isHome
+            destination = createObject("roSGNode", "PropertyDetail")
+            if target.behavior = "page_link"
+                destination.linkData = { propertyId: property.id, pageId: target.pageId }
+            else
+                destination.linkData = { propertyId: target.propertyId, pageId: target.pageId }
+            end if
+        end if
+        _showOverHome(property, destination)
+    end sub
+
+    ' Clears the stack down to [property]'s Home, then shows [destination] (if any) on top of it.
+    ' If Home isn't in the stack (e.g. this page was opened by a link straight to it), it takes the
+    ' current page's place.
+    sub _showOverHome(property, destination)
+        views = router()@.getViews()
+        homeIndex = -1
+        for i = views.count() - 1 to 0 step -1
+            if _isHome(views[i], property)
+                homeIndex = i
+                exit for
+            end if
+        end for
+
+        if homeIndex = -1
+            current = views.peek()
+            home = createObject("roSGNode", "PropertyDetail")
+            home.linkData = { propertyId: property.id }
+            router()@.show({ view: home })
+            if destination <> invalid then router()@.show({ view: destination })
+            ' Closing a view that isn't on top just drops it from the stack.
+            current.close = true
+            return
+        end if
+
+        above = []
+        for i = homeIndex + 1 to views.count() - 1
+            above.push(views[i])
+        end for
+        if destination = invalid and above.count() = 0 then return ' Already on Home.
+        if destination <> invalid
+            ' Show it first, so everything else is closed out of sight, without Home flashing by.
+            router()@.show({ view: destination })
+            for each view in above
+                view.close = true
+            end for
+        else
+            ' Closing a view that isn't on top just drops it from the stack, so close the top one
+            ' last: that's the one that brings Home back.
+            for i = 0 to above.count() - 2
+                above[i].close = true
+            end for
+            above.peek().close = true
+        end if
+    end sub
+
+    ' Whether [view] is [property]'s Home: its detail screen opened with no page, or its main page.
+    function _isHome(view, property) as boolean
+        if view = invalid or view.subtype() <> "PropertyDetail" then return false
+        ' linkData.propertyId might be a slug, so prefer the loaded property's id.
+        viewPropertyId = view.property?.id ?? view.linkData?.propertyId
+        if viewPropertyId <> property.id then return false
+        pageId = view.linkData?.pageId
+        return pageId = invalid or pageId = property.main_page?.id
+    end function
+
+    function _nonEmpty(value)
+        if strNullOrEmpty(value) then return invalid
+        return value
+    end function
+end namespace

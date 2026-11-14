@@ -434,3 +434,12 @@ Function strTrim(str As String) As String
     st.SetString(str)
     return st.Trim()
 End Function
+
+' Added for the header links menu: the stack's views, bottom to top.
+function getViews(_ = invalid) as object
+    views = []
+    for each viewVO in m.ssA
+        views.push(m.ui_object[viewVO.sid])
+    end for
+    return views
+end function
