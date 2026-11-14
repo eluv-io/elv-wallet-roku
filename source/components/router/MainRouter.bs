@@ -17,6 +17,53 @@ sub Init()
         DialogInputFieldColor: "#202020",
     }
     m.top.palette = palette
+
+    m.debugKeyCount = 0
+    m.debugKeyClock = createObject("roTimespan")
+end sub
+
+' Defining onKeyEvent here replaces BaseScene's, so its back handling is repeated below.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if key = "play"
+        onDebugMenuKey(press)
+        return true
+    end if
+    if press and key = "back"
+        if m.top.ComponentController.allowCloseChannelOnLastView
+            m.top.GetScene().exitChannel = true
+        end if
+        return true
+    end if
+    return false
+end function
+
+' Hidden debug menu: tap play/pause, tap play/pause, then press and hold play/pause.
+' Roku only bubbles a key up to the scene when the focused screen doesn't handle it, so arrow-key
+' sequences can't be caught app-wide like on Android/tvOS. Not *: on some devices a playing Video
+' (e.g. Discover's background video) takes * for the system captions menu even when unfocused.
+sub onDebugMenuKey(press as boolean)
+    if press
+        ' Too long since the last release: start a new sequence
+        if m.debugKeyClock.totalMilliseconds() > 800 then m.debugKeyCount = 0
+        m.debugKeyCount++
+        if m.debugKeyCount = 3
+            m.debugHoldTimer = time.setTimer(showDebugMenu, 1)
+        end if
+    else
+        m.debugKeyClock.mark()
+        if m.debugHoldTimer <> invalid
+            ' Released before the hold completed
+            m.debugHoldTimer.control = "stop"
+            m.debugHoldTimer = invalid
+            m.debugKeyCount = 0
+        end if
+    end if
+end sub
+
+sub showDebugMenu()
+    m.debugHoldTimer = invalid
+    m.debugKeyCount = 0
+    router()@.show({ view: createObject("roSGNode", "DebugMenu") })
 end sub
 
 function Show(args)
