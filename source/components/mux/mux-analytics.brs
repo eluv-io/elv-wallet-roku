@@ -1,5 +1,5 @@
 sub init()
-    m.MUX_SDK_VERSION = "2.6.3"
+    m.MUX_SDK_VERSION = "2.8.0"
     m.top.id = "mux"
     m.top.functionName = "runBeaconLoop"
 
@@ -69,8 +69,10 @@ function runBeaconLoop()
     if m.top.video = invalid
         m.top.ObserveField("video", m.messagePort)
     else
+        for each fieldName in m.mxa.videoNodeFieldsToObserve()
+            m.top.video.ObserveField(fieldName, m.messagePort)
+        end for
         m.mxa.videoAddedHandler(m.top.video)
-        m.top.video.ObserveField("state", m.messagePort)
         m.top.video.ObserveField("content", m.messagePort)
         m.top.video.ObserveField("control", m.messagePort)
         m.top.video.ObserveField("licenseStatus", m.messagePort)
@@ -192,12 +194,16 @@ function runBeaconLoop()
             msgType = type(msg)
             if msgType = "roSGNodeEvent"
                 field = msg.getField()
-                if field = "video"
+                if m.mxa.isObservedVideoNodeField(field)
+                    m.mxa.videoNodeFieldChangeHandler(field, msg.getData())
+                else if field = "video"
                     if m.top.video = invalid
                         m.top.UnobserveField("video")
                         data = msg.getData()
+                        for each fieldName in m.mxa.videoNodeFieldsToObserve()
+                            m.top.video.ObserveField(fieldName, m.messagePort)
+                        end for
                         m.mxa.videoAddedHandler(data)
-                        m.top.video.ObserveField("state", m.messagePort)
                         m.top.video.ObserveField("content", m.messagePort)
                         m.top.video.ObserveField("control", m.messagePort)
                         m.top.video.ObserveField("licenseStatus", m.messagePort)
@@ -234,11 +240,6 @@ function runBeaconLoop()
                     m.mxa.drmLicenseStatusChangeHandler(msg.getData())
                 else if field = "view"
                     m.mxa.videoViewChangeHandler(msg.getData())
-                else if field = "state"
-                    msgData = msg.getData()
-                    if msgData <> invalid and type(msgData) = "roString"
-                        m.mxa.videoStateChangeHandler(msgData)
-                    end if
                 else if field = "position"
                     m.mxa.videoPositionChangeHandler(msg.getData())
                 else if field = "rafEvent"
@@ -581,6 +582,10 @@ function muxAnalytics() as object
         m._Flag_useSSAI = false
         m._Flag_automaticErrorTracking = true
         m._Flag_automaticRebufferTracking = true
+        m._Flag_adPlaybackActive = false
+        m._Flag_rafInAdBreak = false
+        m._Flag_deferredContentPlayingAfterAd = false
+        m._Flag_suppressNextContentPlayingAfterAd = false
 
         ' Flags specifically for when renderStitchedStream is used
         m._Flag_useRenderStitchedStream = false
@@ -601,6 +606,15 @@ function muxAnalytics() as object
         ' Network monitoring
         m._lastConnectionType = invalid
         m._networkEventsSupported = false
+
+        ' Generic video node observation
+        m._observedVideoNodeFieldValues = invalid
+
+        ' Text Track Changes
+        m._textTrackChangesState = invalid
+
+        ' Audio Track Changes
+        m._audioTrackChangesState = invalid
 
         ' kick off analytics
         date = m._getDateTime()
@@ -664,6 +678,7 @@ function muxAnalytics() as object
 
     prototype.videoAddedHandler = sub(video as object)
         m._videoProperties = m._getVideoProperties(video)
+        m._observedVideoNodeFieldValues = m._getObservedFieldValuesFromVideoNode(video)
         if video.contentIsPlaylist = true
             m._videoContentProperties = m._getVideoContentProperties(video.content.getChild(video.contentIndex))
         else
@@ -684,6 +699,79 @@ function muxAnalytics() as object
                 m._seekThreshold = maximumPossiblePositionChange
             end if
         end if
+
+        ' check refreshed state(s)
+        ' note: to preserve behavior, videoStateChangeHandler is not called until first "state" change message.
+        m._checkTextTrackState()
+        m._checkAudioTrackState()
+    end sub
+
+    ' registry of handler names for observed video node fields (keys ordered alphabetically)
+    prototype._videoNodeFieldChangeHandlers = {
+        "audioFormat": [],
+        "availableAudioTracks": [
+            "_checkAudioTrackState",
+        ],
+        "availableSubtitleTracks": [
+            "_checkTextTrackState",
+        ],
+        "currentAudioTrack": [
+            "_checkAudioTrackState",
+        ],
+        "currentSubtitleTrack": [
+            "_checkTextTrackState",
+        ],
+        "globalCaptionMode": [
+            "_checkTextTrackState",
+        ],
+        "mute": [
+            "_checkTextTrackState",
+        ],
+        "state": [
+            "videoStateChangeHandler",
+            "_checkTextTrackState",
+            "_checkAudioTrackState",
+        ]
+    }
+
+    ' returns an associative array with current values for observed video node fields
+    prototype._getObservedFieldValuesFromVideoNode = function(video as object) as object
+        fields = {}
+        if video <> invalid
+            for each fieldName in m.videoNodeFieldsToObserve()
+                fields[fieldName] = video[fieldName]
+            end for
+        end if
+        return fields
+    end function
+
+    ' returns an array of field names to observe on the video node
+    prototype.videoNodeFieldsToObserve = function() as object
+        return m._videoNodeFieldChangeHandlers.Keys()
+    end function
+
+    ' returns true when the field name is one of those observed
+    prototype.isObservedVideoNodeField = function(fieldName as string) as boolean
+        return m._videoNodeFieldChangeHandlers.DoesExist(fieldName)
+    end function
+
+    ' returns the current value of the named field or Invalid if observing has not started
+    prototype._getObservedVideoNodeField = function(fieldName as string) as dynamic
+        if m._observedVideoNodeFieldValues = invalid then return invalid
+        return m._observedVideoNodeFieldValues[fieldName]
+    end function
+
+    prototype.videoNodeFieldChangeHandler = sub(fieldName as string, value as dynamic)
+        if m._observedVideoNodeFieldValues = invalid then return
+
+        m._observedVideoNodeFieldValues[fieldName] = value
+
+        handlersToInvoke = m._videoNodeFieldChangeHandlers[fieldName]
+        if handlersToInvoke <> invalid
+            for each handler in handlersToInvoke
+                m[handler](value)
+            end for
+        end if
     end sub
 
     prototype.videoPositionChangeHandler = sub(position as double)
@@ -692,7 +780,9 @@ function muxAnalytics() as object
         end if
     end sub
 
-    prototype.videoStateChangeHandler = sub(videoState as string)
+    prototype.videoStateChangeHandler = sub(videoState as dynamic)
+        ' this check preserved from the original implementation in runBeaconLoop()
+        if videoState = invalid or type(videoState) <> "roString" then return
         m.video_state = videoState
         previouslyLastReportedPosition = m._Flag_lastReportedPosition
         ' Position is now handled by videoPositionChangeHandler to avoid rendezvous
@@ -730,6 +820,7 @@ function muxAnalytics() as object
         m._Flag_isPaused = (videoState = "paused")
 
         if videoState = "buffering"
+            m._Flag_suppressNextContentPlayingAfterAd = false
             ' Bail out if we aren't supposed to track automatic rebuffer events
             if not m._Flag_automaticRebufferTracking then return
 
@@ -744,6 +835,7 @@ function muxAnalytics() as object
                 end if
             end if
         else if videoState = "paused"
+            m._Flag_suppressNextContentPlayingAfterAd = false
             m._playheadAtLastPause = m._playerPlayheadTime
 
             m._addEventToQueue(m._createEvent("pause"))
@@ -774,7 +866,7 @@ function muxAnalytics() as object
 
                 ' We will emit the play from paused states further down if needed
                 if m._Flag_lastVideoState <> "paused"
-                    m._addEventToQueue(m._createEvent("play"))
+                    m._triggerPlayEvent()
                 end if
             end if
 
@@ -787,19 +879,21 @@ function muxAnalytics() as object
                     end if
                 end if
             end if
-            if m._Flag_lastVideoState = "paused"
-                m._addEventToQueue(m._createEvent("play"))
-            end if
+            if m._isAdPlaybackActive()
+                m._Flag_deferredContentPlayingAfterAd = true
+            else if m._Flag_suppressNextContentPlayingAfterAd = true
+                m._Flag_suppressNextContentPlayingAfterAd = false
+                m._Flag_deferredContentPlayingAfterAd = false
+            else
+                m._Flag_deferredContentPlayingAfterAd = false
+                if m._Flag_lastVideoState = "paused"
+                    m._triggerPlayEvent()
+                end if
 
-            ' if we haven't gotten any playhead updates yet, don't try to start a range
-            if m._playerPlayheadTime <> invalid
-                m._startPlaybackRange(m._playerPlayheadTime)
+                m._emitContentPlayingEvent()
             end if
-
-            m._addEventToQueue(m._createEvent("playing"))
 
             m._Flag_isSeeking = false
-            m._Flag_atLeastOnePlayEventForContent = true
         else if videoState = "stopped"
         else if videoState = "finished"
             ' Only send ended event if it played to completion
@@ -862,7 +956,161 @@ function muxAnalytics() as object
         end if
     end sub
 
+    ' examine the current presented text track state and potentially send a texttrackchange event
+    prototype._checkTextTrackState = sub(_ = invalid)
+        if m._viewId = invalid then return
+        ' values may be stale/inconsistent in these states:
+        playbackState = m._getObservedVideoNodeField("state")
+        if playbackState = invalid or playbackState = "none" or playbackState = "buffering" or playbackState = "error"
+            return
+        end if
+
+        state = m._createTextTrackChangeState()
+        if state = invalid then return
+
+        oldState = m._textTrackChangesState
+        if oldState <> invalid and oldState.presentedSubtitleTrack = state.presentedSubtitleTrack
+            if oldState.hasSentEvent = true then return
+            state = oldState
+        else
+            m._textTrackChangesState = state
+        end if
+
+        props = m._createTextTrackChangeEventProps(state.presentedSubtitleTrack)
+        if props = invalid then return
+
+        state.hasSentEvent = true
+        m._addEventToQueue(m._createEvent("texttrackchange", props))
+    end sub
+
+    ' return texttrackchange event state or Invalid if not loaded/ready.
+    prototype._createTextTrackChangeState = function() as object
+        captionMode = m._getObservedVideoNodeField("globalCaptionMode")
+        if captionMode = invalid or captionMode = "" then return invalid
+
+        ' Ignoring other values including "Instant replay":
+        captionsAllowed = false
+        if captionMode = "On"
+            captionsAllowed = true
+        else if captionMode = "When mute"
+            mute = m._getObservedVideoNodeField("mute")
+            if mute = invalid then return invalid
+            captionsAllowed = mute
+        end if
+
+        if not captionsAllowed
+            return { presentedSubtitleTrack: invalid }
+        end if
+
+        trackId = m._getObservedVideoNodeField("currentSubtitleTrack")
+        if trackId = invalid or trackId = ""
+            return { presentedSubtitleTrack: invalid }
+        end if
+
+        return { presentedSubtitleTrack: trackId }
+    end function
+
+    ' return texttrackchange event props based on the provided track or Invalid if not loaded/ready.
+    prototype._createTextTrackChangeEventProps = function(trackId as dynamic) as object
+        if trackId = invalid or trackId = ""
+            return { player_text_track_enabled: false }
+        end if
+
+        props = { player_text_track_enabled: true }
+
+        tracks = m._getObservedVideoNodeField("availableSubtitleTracks")
+        if tracks = invalid then tracks = []
+
+        for each track in tracks
+            if track.TrackName = trackId
+                if track.Description <> invalid and track.Description <> ""
+                    props.player_text_track_name = track.Description
+                end if
+                if track.Language <> invalid and track.Language <> ""
+                    props.player_text_track_language = track.Language
+                end if
+                exit for
+            end if
+        end for
+
+        return props
+    end function
+
+    ' examine the current playing audio track and potentially send an audiotrackchange event
+    prototype._checkAudioTrackState = sub(_ = invalid)
+        if m._viewId = invalid then return
+        ' values may be stale/inconsistent in these states:
+        playbackState = m._getObservedVideoNodeField("state")
+        if playbackState = invalid or playbackState = "none" or playbackState = "buffering" or playbackState = "error"
+            return
+        end if
+
+        state = m._createAudioTrackChangeState()
+        if state = invalid then return
+
+        oldState = m._audioTrackChangesState
+        if oldState <> invalid and oldState.presentedAudioTrack = state.presentedAudioTrack
+            if oldState.hasSentEvent = true then return
+            state = oldState
+        else
+            m._audioTrackChangesState = state
+        end if
+
+        props = m._createAudioTrackChangeEventProps(state.presentedAudioTrack)
+        if props = invalid then return
+
+        state.hasSentEvent = true
+        m._addEventToQueue(m._createEvent("audiotrackchange", props))
+    end sub
+
+    ' return audiotrackchange event state or Invalid if not loaded/ready.
+    prototype._createAudioTrackChangeState = function() as object
+        trackId = m._getObservedVideoNodeField("currentAudioTrack")
+        if trackId = invalid or trackId = ""
+            return { presentedAudioTrack: invalid }
+        end if
+
+        return { presentedAudioTrack: trackId }
+    end function
+
+    ' return audiotrackchange event props based on the provided track or Invalid if not loaded/ready.
+    prototype._createAudioTrackChangeEventProps = function(trackId as dynamic) as object
+        if trackId = invalid or trackId = ""
+            return { player_audio_track_enabled: false }
+        end if
+
+        props = { player_audio_track_enabled: true }
+
+        tracks = m._getObservedVideoNodeField("availableAudioTracks")
+        if tracks = invalid then tracks = []
+
+        for each track in tracks
+            if track.Track = trackId
+                if track.Name <> invalid and track.Name <> ""
+                    props.player_audio_track_name = track.Name
+                end if
+                if track.Language <> invalid and track.Language <> ""
+                    props.player_audio_track_language = track.Language
+                end if
+                exit for
+            end if
+        end for
+
+        ' best-effort codec from the currently playing audio format
+        audioFormat = m._getObservedVideoNodeField("audioFormat")
+        if audioFormat <> invalid and audioFormat <> "" and audioFormat <> "none" and audioFormat <> "unknown"
+            props.player_audio_track_codec = audioFormat
+        end if
+
+        return props
+    end function
+
     prototype._triggerPlayEvent = sub()
+        if m._isAdPlaybackActive()
+            m._Flag_deferredContentPlayingAfterAd = true
+            return
+        end if
+
         if m.video <> invalid
             if m.video.content <> invalid
                 if m.video.contentIsPlaylist
@@ -874,6 +1122,60 @@ function muxAnalytics() as object
             m._videoProperties = m._getVideoProperties(m.video)
         end if
         m._addEventToQueue(m._createEvent("play"))
+    end sub
+
+    prototype._emitContentPlayingEvent = sub()
+        ' if we haven't gotten any playhead updates yet, don't try to start a range
+        if m._playerPlayheadTime <> invalid
+            m._startPlaybackRange(m._playerPlayheadTime)
+        end if
+
+        m._addEventToQueue(m._createEvent("playing"))
+
+        m._Flag_atLeastOnePlayEventForContent = true
+    end sub
+
+    prototype._isAdPlaybackActive = function() as boolean
+        return m._Flag_adPlaybackActive = true or m._Flag_rafInAdBreak = true or m._Flag_rssInAdBreak = true
+    end function
+
+    prototype._beginAdPlayback = sub()
+        m._Flag_adPlaybackActive = true
+    end sub
+
+    prototype._endAdPlayback = sub()
+        m._Flag_adPlaybackActive = false
+        m._emitDeferredContentPlayingAfterAd()
+    end sub
+
+    prototype._resetAdPlaybackState = sub()
+        m._Flag_adPlaybackActive = false
+        m._Flag_rafInAdBreak = false
+        m._Flag_deferredContentPlayingAfterAd = false
+        m._Flag_suppressNextContentPlayingAfterAd = false
+        m._Flag_rssInAdBreak = false
+        m._Flag_rssAdEnded = false
+        m._lastAdResumeTime = invalid
+    end sub
+
+    prototype._emitDeferredContentPlayingAfterAd = sub()
+        if m._Flag_deferredContentPlayingAfterAd <> true
+            return
+        end if
+        if m._isAdPlaybackActive()
+            return
+        end if
+
+        if m.video_state <> "playing"
+            m._Flag_deferredContentPlayingAfterAd = false
+            return
+        end if
+
+        m._Flag_deferredContentPlayingAfterAd = false
+        m._Flag_suppressNextContentPlayingAfterAd = true
+        m._Flag_isPaused = false
+        m._triggerPlayEvent()
+        m._emitContentPlayingEvent()
     end sub
 
     prototype.videoControlChangeHandler = sub(control as string)
@@ -1373,10 +1675,12 @@ function muxAnalytics() as object
 
         m._Flag_isPaused = (eventType = "Pause")
         if eventType = "PodStart"
+            m._Flag_rafInAdBreak = true
             m._advertProperties = m._getAdvertProperties(adMetadata)
             m._addEventToQueue(m._createEvent("adbreakstart"))
             ' In the case that this is SSAI, we need to signal an adplay and adplaying event
             if m._Flag_useSSAI = true
+                m._beginAdPlayback()
                 m._lastAdResumeTime = now
                 m._addEventToQueue(m._createEvent("adplay"))
                 m._addEventToQueue(m._createEvent("adplaying"))
@@ -1387,17 +1691,23 @@ function muxAnalytics() as object
         else if eventType = "PodComplete"
             m._addEventToQueue(m._createEvent("adbreakend"))
             m._Flag_FailedAdsErrorSet = false
+            m._Flag_rafInAdBreak = false
             ' In the case that this is SSAI, we need to signal a play and playing event
             if m._Flag_useSSAI = true
-                m._Flag_isPaused = false
-                m._triggerPlayEvent()
+                willEmitDeferredContentPlaying = m._Flag_deferredContentPlayingAfterAd = true and m.video_state = "playing"
+                m._endAdPlayback()
+                if willEmitDeferredContentPlaying <> true
+                    m._Flag_isPaused = false
+                    m._triggerPlayEvent()
 
-                m._addEventToQueue(m._createEvent("playing"))
+                    m._addEventToQueue(m._createEvent("playing"))
+                end if
             else
                 ' for CSAI, we need to restart the playback range
                 if m._Flag_isPaused <> false
                     m._startPlaybackRange(m._playerPlayheadTime)
                 end if
+                m._endAdPlayback()
             end if
         else if eventType = "Impression"
             m._addEventToQueue(m._createEvent("adimpression"))
@@ -1425,11 +1735,13 @@ function muxAnalytics() as object
             end if
             m._advertProperties = m._getAdvertProperties(ctx)
             m._adWatchTime = 0
+            m._beginAdPlayback()
             m._lastAdResumeTime = now
 
             m._addEventToQueue(m._createEvent("adplay"))
             m._addEventToQueue(m._createEvent("adplaying"))
         else if eventType = "Resume"
+            m._beginAdPlayback()
             m._lastAdResumeTime = now
             m._advertProperties = m._getAdvertProperties(ctx)
 
@@ -1443,6 +1755,9 @@ function muxAnalytics() as object
 
             m._totalAdWatchTime += m._adWatchTime
             m._addEventToQueue(m._createEvent("adended"))
+            if m._Flag_rafInAdBreak <> true
+                m._endAdPlayback()
+            end if
         else if eventType = "NoAdsError"
             if m._Flag_FailedAdsErrorSet <> true
                 ' For now, aderror events do not support codes and messages, but leaving
@@ -1474,6 +1789,9 @@ function muxAnalytics() as object
             m._totalAdWatchTime += m._adWatchTime
             m._addEventToQueue(m._createEvent("adskipped"))
             m._addEventToQueue(m._createEvent("adended"))
+            if m._Flag_rafInAdBreak <> true
+                m._endAdPlayback()
+            end if
         end if
     end sub
 
@@ -1497,6 +1815,7 @@ function muxAnalytics() as object
                 ' our ad break here if we're not already in one
                 if not m._Flag_rssInAdBreak
                     m._Flag_rssInAdBreak = true
+                    m._beginAdPlayback()
 
                     m._addEventToQueue(m._createEvent("adbreakstart"))
                 end if
@@ -1515,6 +1834,7 @@ function muxAnalytics() as object
                     m._adWatchTime = 0
                 end if
                 ' and always emit adplaying
+                m._beginAdPlayback()
                 m._lastAdResumeTime = now
                 m._addEventToQueue(m._createEvent("adplaying"))
             else if state = "paused"
@@ -1529,6 +1849,7 @@ function muxAnalytics() as object
             ' Need to handle PodStart for non-pre-rolls
             if not m._Flag_rssInAdBreak
                 m._Flag_rssInAdBreak = true
+                m._beginAdPlayback()
                 m._adWatchTime = 0
                 m._lastAdResumeTime = now
                 if not m._Flag_isPaused
@@ -1548,6 +1869,7 @@ function muxAnalytics() as object
 
             m._totalAdWatchTime += m._adWatchTime
             m._addEventToQueue(m._createEvent("adended"))
+            m._endAdPlayback()
         else if eventType = "Impression"
             ' When an additional ad is played within an ad pod, we do not get
             ' the AdStateChange events or anything other than the Impression
@@ -1555,6 +1877,7 @@ function muxAnalytics() as object
             if m._Flag_rssAdEnded
                 m._Flag_rssAdEnded = false
                 m._adWatchTime = 0
+                m._beginAdPlayback()
                 m._lastAdResumeTime = now
 
                 m._addEventToQueue(m._createEvent("adplay"))
@@ -1565,6 +1888,7 @@ function muxAnalytics() as object
             m._Flag_isPaused = true
 
             m._addEventToQueue(m._createEvent("adbreakend"))
+            m._endAdPlayback()
         else if eventType = "ContentPosition"
             ' we have a special case here to track the start of content after an ad break
             if not m._Flag_rssInAdBreak
@@ -1581,11 +1905,17 @@ function muxAnalytics() as object
             if not m._Flag_rssInAdBreak
                 state = ctx.state
                 if state = "buffering"
+                    m._Flag_suppressNextContentPlayingAfterAd = false
                     ' if m._Flag_isPaused
                     m._Flag_isPaused = false
                     m._triggerPlayEvent()
                     ' end if
                 else if state = "playing"
+                    if m._Flag_suppressNextContentPlayingAfterAd = true
+                        m._Flag_suppressNextContentPlayingAfterAd = false
+                        return
+                    end if
+
                     ' We get the playing event after buffering on initial startup, but
                     ' also again on unpausing (without the buffering event), so we need
                     ' to send play if we're currently paused
@@ -1597,6 +1927,7 @@ function muxAnalytics() as object
                     m._startPlaybackRange(m._playerPlayheadTime)
                     m._addEventToQueue(m._createEvent("playing"))
                 else if state = "paused"
+                    m._Flag_suppressNextContentPlayingAfterAd = false
                     m._Flag_isPaused = true
                     m._addEventToQueue(m._createEvent("pause"))
                 end if
@@ -1654,7 +1985,7 @@ function muxAnalytics() as object
         if m._contentPlaybackTime = invalid then return
 
         m._viewWatchTime = m._viewTimeToFirstFrame + m._viewRebufferDuration + m._contentPlaybackTime
-        m._cumulativePlayingTime = m._viewWatchTime + m._totalAdWatchTime
+        m._cumulativePlayingTime = m._contentPlaybackTime + m._totalAdWatchTime
     end sub
 
     prototype._setBufferingMetrics = sub()
@@ -1801,6 +2132,7 @@ function muxAnalytics() as object
         end if
         if m._clientOperatedStartAndEnd = true and setByClient = false then return
         if m._inView = false
+            m._resetAdPlaybackState()
             m.heartbeatTimer.control = "start"
             m._Flag_heartbeatTimerRunning = true
             m.pollTimer.control = "start"
@@ -1863,6 +2195,10 @@ function muxAnalytics() as object
             m._lastConnectionType = initialConnectionType
             m._fireNetworkChangeEvent(initialConnectionType)
 
+            ' fire an initial change event if ready
+            m._checkTextTrackState()
+            m._checkAudioTrackState()
+
             m._addEventToQueue(m._createEvent("viewstart"))
 
             m._inView = true
@@ -1879,6 +2215,7 @@ function muxAnalytics() as object
 
             m._endPlaybackRange(m._playerPlayheadTime)
             m._addEventToQueue(m._createEvent("viewend"))
+            m._resetAdPlaybackState()
             m._inView = false
             m._viewId = invalid
             m._viewStartTimestamp = invalid
@@ -1928,6 +2265,12 @@ function muxAnalytics() as object
             m._totalLatency = invalid
             m._viewMaxRequestLatency = invalid
             m._viewAverageRequestLatency = invalid
+
+            ' Text Track Changes
+            m._textTrackChangesState = invalid
+
+            ' Audio Track Changes
+            m._audioTrackChangesState = invalid
         end if
     end sub
 
@@ -2834,6 +3177,7 @@ function muxAnalytics() as object
         "time": "ti",
         "total": "tl",
         "to": "to",
+        "track": "tr",
         "title": "tt",
         "type": "ty",
         "upscaling": "ug",
