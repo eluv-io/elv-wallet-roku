@@ -3,6 +3,7 @@ import "pkg:/components/utils/RouterUtils.bs"
 import "pkg:/components/utils/SignOutHelper.bs"
 import "pkg:/components/http/http.bs"
 import "pkg:/components/stores/stores.bs"
+import "pkg:/components/utils/DebugSettings.bs"
 
 sub init()
     currentEnv = stores.envStore().currentEnvName
@@ -15,7 +16,7 @@ sub init()
     m.envButton.text = `Change to ${nextEnv}`
 
     m.checkList = m.top.findNode("checkList")
-    m.checkList.checkedState = [http.getStaging()]
+    m.checkList.checkedState = [http.getStaging(), DebugSettings.bypassInaccessible()]
     observe(m.checkList, "checkedState", onCheckedStateChanged)
 
     observe(m.envButton, "buttonSelected", onEnvButtonSelected)
@@ -35,8 +36,9 @@ sub onConfigChanged()
 end sub
 
 sub onCheckedStateChanged()
-    staging = m.checkList.checkedState[0]
-    http.setStaging(staging)
+    checked = m.checkList.checkedState
+    http.setStaging(checked[0])
+    DebugSettings.setBypassInaccessible(checked[1])
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

@@ -4,6 +4,7 @@ import "pkg:/components/screens/signin/SignInUtil.bs"
 import "pkg:/components/stores/stores.bs"
 import "pkg:/components/utils/str.bs"
 import "pkg:/components/utils/Time.bs"
+import "pkg:/components/utils/DebugSettings.bs"
 
 ' Card art is 2:3. 1080p pixels are 2x Android's dp, so these are its 120x180dp cards.
 const CARD_WIDTH = 240
@@ -276,8 +277,9 @@ sub onPropertySelected()
         return
     end if
 
-    ' The card stays focusable so the hero still follows it, but there's nothing to open.
-    if property.main_page_inaccessible = true then return
+    ' The card stays focusable so the hero still follows it, but there's nothing to open
+    ' (unless that's bypassed from the debug menu).
+    if property.main_page_inaccessible = true and not DebugSettings.bypassInaccessible() then return
 
     skipLogin = property?.login?.settings?.disable_login = true
     loginProvider = SignInUtil.getLoginProvider(property)

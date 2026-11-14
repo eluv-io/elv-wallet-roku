@@ -1,0 +1,14 @@
+' Developer toggles set from the DebugMenu, persisted across launches.
+namespace DebugSettings
+    ' Opens an inaccessible ("Coming Soon") Property's Discover card anyway, so its pages can be
+    ' worked on. The focused card's overlay still draws, only the click goes through.
+    function bypassInaccessible() as boolean
+        return createObject("roRegistrySection", "debug").read("bypassInaccessible") = "true"
+    end function
+
+    sub setBypassInaccessible(bypass as boolean)
+        registry = createObject("roRegistrySection", "debug")
+        registry.write("bypassInaccessible", `${bypass}`)
+        registry.flush()
+    end sub
+end namespace
