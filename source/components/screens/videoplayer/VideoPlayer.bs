@@ -198,6 +198,9 @@ sub onViewClosed()
         PlaybackStore.setPlaybackPosition(mediaId, m.videoPlayer.position, m.videoPlayer.duration)
     end if
 
+    ' Stop before signaling Mux to exit, so it has a chance to see the stop and report the view's end.
+    m.videoPlayer.control = "stop"
+
     ' MuxTask runs on its own thread and holds a reference to the Video node. If we
     ' don't signal it to exit, the thread keeps looping and the Video keeps playing
     ' audio in the background even after the view is popped.
@@ -208,5 +211,4 @@ sub onViewClosed()
         m.mux = invalid
         m.muxConfig = invalid
     end if
-    m.videoPlayer.control = "stop"
 end sub

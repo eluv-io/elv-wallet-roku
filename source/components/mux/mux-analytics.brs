@@ -302,8 +302,17 @@ function runBeaconLoop()
     end if
 
     if m.top.exitType = "soft"
-        while not m.mxa.isQueueEmpty()
+        ' ELUVIO PATCH: upstream loops on LIGHT_THE_BEACONS() alone, which returns early while a request is in
+        ' flight. Nothing handles the HTTP response after the main loop, so the flag never clears and the thread
+        ' spins forever (holding the Video node). Pump HTTP events and retries here too, and give up after 2s.
+        drainTimer = CreateObject("roTimespan")
+        while (not m.mxa.isQueueEmpty() or m.mxa._Flag_beaconRequestInProgress) and drainTimer.TotalMilliseconds() < 2000
             m.mxa.LIGHT_THE_BEACONS()
+            httpMsg = wait(50, m.httpPort)
+            if httpMsg <> invalid
+                m.mxa._handleHttpEvent(httpMsg)
+            end if
+            m.mxa._retryBeacon()
         end while
     end if
 
