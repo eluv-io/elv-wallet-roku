@@ -112,6 +112,10 @@ namespace CarouselHelpers
         dummyLabel.update(titleLabelSettings)
         ' Make sure the label has text, so we measure a real line height
         dummyLabel.text = "A"
+        ' Like tvOS. Added after measuring so the shared dummyLabel isn't left aligned differently, and always set
+        ' because card nodes are recycled.
+        justification = LCase(section.display?.text_justification ?? "")
+        titleLabelSettings.horizAlign = justification = "right" or justification = "center" ? justification : "left"
         titleBlockHeight = dummyLabel.boundingRect().height + SectionConstants.CAROUSEL_CARD_TITLE_TOP_PADDING + SectionConstants.CAROUSEL_CARD_TITLE_BOTTOM_PADDING
 
         ' card_size only applies to regular carousel rows: banners span the full
