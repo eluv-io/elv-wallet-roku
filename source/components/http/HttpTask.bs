@@ -149,7 +149,8 @@ sub handleHttpResponse(response as roUrlEvent)
     if not skipResolution then promises.resolve(result, request.promise)
 end sub
 
-' Assumes 401/403 happen because of an expired token and signs out
+' A 401 means the token was rejected: refresh it and retry, or sign out if we can't. A 403 is only a permission
+' denial (e.g. playout for media the user can't watch), so it's left to the caller, like tvOS.
 ' Returns true if we should skip resolving the original request promise (because we're refreshing the token)
 function handleErrors(request, response) as boolean
     responseCode = response.getResponseCode()
@@ -169,7 +170,7 @@ function handleErrors(request, response) as boolean
         return true
     end if
 
-    if responseCode = 401 or responseCode = 403
+    if responseCode = 401
         signOutApp("Session expired. Please sign in again.")
     end if
     return false
