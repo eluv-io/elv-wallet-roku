@@ -7,6 +7,8 @@ import "pkg:/components/http/http.bs"
 sub init()
     m.videoPlayer = m.top.findNode("VideoPlayer")
     m.videoPlayer.content = createobject("roSGNode", "ContentNode")
+    m.videoPlayer.observeFieldScoped("state", "onVideoStateChanged")
+    m.errorLabel = m.top.findNode("errorLabel")
 
     initMux()
 
@@ -68,7 +70,15 @@ sub onPropertyMediaChanged()
         ' User may have backed out while the playout HTTP was in flight. Don't
         ' start playback on a view that's already been torn down.
         if m.top.wasClosed = true then return
-        playoutConfig = result.json["hls-clear"] ?? result.json["hls-widevine-cenc"] ?? result.json["dash-clear"] ?? result.json["dash-widevine"]
+        ' http.get resolves on error responses too.
+        playoutConfig = invalid
+        if result.code = 200
+            playoutConfig = result.json["hls-clear"] ?? result.json["hls-widevine-cenc"] ?? result.json["dash-clear"] ?? result.json["dash-widevine"]
+        end if
+        if playoutConfig?.properties = invalid
+            showPlaybackError(`Playout options failed (code ${result.code}) or had no playable format: ${context.playoutApi}`)
+            return
+        end if
         fabricUrl = stores.fabricConfigStore()@.getFabricBaseUrl()
         tenantId = context.property?.tenant?.tenant_id
         updateMuxConfig(fabricUrl, playoutConfig, tenantId, context.title)
@@ -81,7 +91,26 @@ sub onPropertyMediaChanged()
             live: context.isLive,
         })
         m.videoPlayer.control = "play"
+    end sub).catch(sub(err, context)
+        if m.top.wasClosed = true then return
+        showPlaybackError(`Failed to load playout for ${context.playoutApi}: ${err}`)
     end sub)
+end sub
+
+sub onVideoStateChanged()
+    if m.videoPlayer.state = "error"
+        errorInfo = formatJson(m.videoPlayer.errorInfo ?? {})
+        showPlaybackError(`Video error ${m.videoPlayer.errorCode}: ${m.videoPlayer.errorMsg} ${errorInfo}`)
+    end if
+end sub
+
+' Like tvOS, replace the player with a message instead of leaving a black screen. Back still closes the view.
+sub showPlaybackError(logMessage as string)
+    Logger.log(logMessage)
+    m.videoPlayer.control = "stop"
+    m.videoPlayer.visible = false
+    m.errorLabel.text = "Could not access media."
+    m.errorLabel.visible = true
 end sub
 
 ' LEGACY. Not called for Properties

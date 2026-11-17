@@ -10,5 +10,7 @@
     </interface>
     <children>
         <Video id="videoPlayer" width="1920" height="1080" />
+        <!-- Shown instead of the video when playout fails -->
+        <TvLabel id="errorLabel" visible="false" width="1920" height="1080" horizAlign="center" vertAlign="center" fontStyle="42_regular" color="#ffffff" />
     </children>
 </component>
