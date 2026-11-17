@@ -46,14 +46,6 @@
             size="60"
             visible="false"
         />
-        <!-- Only shown on Single Property (custom) builds, where there's no Dashboard -->
-        <ActionButton
-            id="btnProfile"
-            translation="[1668, 66]"
-            iconUri="pkg:/images/tab_icons/profile.png"
-            size="60"
-            visible="false"
-        />
         <!-- Last, so its menu opens over everything else -->
         <HeaderLinksMenu id="headerMenu" translation="[0, 66]" visible="false" />
     </children>
