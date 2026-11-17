@@ -11,7 +11,15 @@ sub init()
     m.top.loop = true
     m.top.visible = false
     observe(m.top, "state", onStateChanged)
+    ' Set by VideoPlayer while it's open. Roku can only play one video at a time, and the owner's [active]
+    ' can lag behind the player starting, so also yield to the player directly.
+    if not m.global.hasField("fullScreenVideoActive") then m.global.addFields({ fullScreenVideoActive: false })
+    m.global.observeFieldScoped("fullScreenVideoActive", "onFullScreenVideoActiveChanged")
 end sub
+
+function canPlay() as boolean
+    return m.top.active and m.global.fullScreenVideoActive <> true and m.top.content <> invalid
+end function
 
 ' [link] points at the video's asset_metadata, same as tvOS. Resolve it to its playout options.
 sub onLinkChanged()
@@ -50,7 +58,7 @@ sub onLinkChanged()
             httpHeaders: [`Authorization:Bearer ${token}`]
         })
         m.top.content = content
-        if m.top.active then m.top.control = "play"
+        if canPlay() then m.top.control = "play"
     end sub)
 end sub
 
@@ -77,5 +85,17 @@ sub onActiveChanged()
 end sub
 
 sub resume()
-    if m.top.active and m.top.content <> invalid then m.top.control = "play"
+    ' Both the owner re-activating and the player closing schedule a resume. Don't restart one that's already going.
+    if m.top.state = "playing" or m.top.state = "buffering" then return
+    if canPlay() then m.top.control = "play"
+end sub
+
+sub onFullScreenVideoActiveChanged()
+    if m.global.fullScreenVideoActive = true
+        m.top.control = "stop"
+        m.top.visible = false
+    else
+        ' The player has just stopped and may not have released its Video yet. Resume a bit later.
+        time.setTimer(resume, 0.5)
+    end if
 end sub

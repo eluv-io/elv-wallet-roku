@@ -10,6 +10,10 @@ sub init()
     m.videoPlayer.observeFieldScoped("state", "onVideoStateChanged")
     m.errorLabel = m.top.findNode("errorLabel")
 
+    ' Background videos (Discover, PropertyDetail) stop while this is set. See BackgroundVideo.
+    if not m.global.hasField("fullScreenVideoActive") then m.global.addFields({ fullScreenVideoActive: false })
+    m.global.fullScreenVideoActive = true
+
     initMux()
 
     stores.tokenStore().observeFieldScoped("fabricToken", "onFabricTokenChanged")
@@ -229,6 +233,7 @@ sub onViewClosed()
 
     ' Stop before signaling Mux to exit, so it has a chance to see the stop and report the view's end.
     m.videoPlayer.control = "stop"
+    m.global.fullScreenVideoActive = false
 
     ' MuxTask runs on its own thread and holds a reference to the Video node. If we
     ' don't signal it to exit, the thread keeps looping and the Video keeps playing
