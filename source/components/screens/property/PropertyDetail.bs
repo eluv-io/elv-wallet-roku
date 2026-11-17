@@ -303,7 +303,7 @@ function isContainerWithNoVisibleSubsections(section)
 end function
 
 function createContainerSection(section, decorations)
-    if strNotEmpty(section.display.title)
+    if section.display.hide_title <> true and strNotEmpty(section.display.title)
         dummyLabel = m.dummyLabel
         decorations.push({
             "type": "TextItem",

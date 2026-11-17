@@ -152,6 +152,9 @@ namespace CarouselHelpers
             return []
         end if
 
+        rowTitle = section.display?.title
+        if section.display?.hide_title = true then rowTitle = invalid
+
         if isBannerSection
             ' Create a whole row for every item of a Banner section. That's the only way to get items in different rows
             ' This has a potential bug where section bg images will "restart" for every item.
@@ -163,7 +166,7 @@ namespace CarouselHelpers
                 row.update({ desiredHeight: rowHeight }, true)
                 if i = 0
                     ' Only show title above the first banner
-                    row.title = section.display?.title
+                    row.title = rowTitle
                 end if
                 row.appendChild(itemNodes[i])
                 rows.push(row)
@@ -172,7 +175,7 @@ namespace CarouselHelpers
         else
             row = _createNewSection(section.display)
             row.update({ desiredHeight: rowHeight }, true)
-            row.title = section.display?.title
+            row.title = rowTitle
 
             ' If set to 0, it means no limit, so we can show as many items as there are.
             displayLimit = displayLimit = 0 ? totalItems : displayLimit
