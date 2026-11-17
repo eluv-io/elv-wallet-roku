@@ -7,7 +7,7 @@ import "pkg:/components/http/http.bs"
 
 const TOKEN_REGISTRY_SECTION = "tokens"
 
-const PERSISTED_FIELDS = ["fabricToken", "tokenExpiration", "refreshToken", "loginProvider", "walletAddress", "email", "clusterToken"]
+const PERSISTED_FIELDS = ["fabricToken", "tokenExpiration", "refreshToken", "loginProvider", "walletAddress", "userEmail", "clusterToken"]
 
 const PREEMPTIVE_REFRESH_THRESHOLD_SECONDS = 5 * 60 ' 5 minutes
 
