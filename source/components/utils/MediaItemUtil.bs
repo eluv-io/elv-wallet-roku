@@ -7,6 +7,24 @@ namespace MediaItemUtils
 
     ' Checks if we are after the start time. Returns true even after we passed the End time
     function isStartedLive(media, now = time.now())
-        return (time.fromISO8601String(media.stream_start_time ?? media.start_time, true)?.asSeconds?() ?? (now - 1)) < now
+        return (streamStartTime(media)?.asSeconds?() ?? (now - 1)) < now
+    end function
+
+    ' When the event starts, for countdowns and start-time labels: start_time, else stream_start_time.
+    ' Like tvOS, falls back whenever a time doesn't parse, not only when it's missing.
+    function startTime(media, asUtc = true)
+        return _parseTime(media?.start_time, asUtc) ?? _parseTime(media?.stream_start_time, asUtc)
+    end function
+
+    ' When the stream goes live: stream_start_time, else start_time.
+    function streamStartTime(media, asUtc = true)
+        return _parseTime(media?.stream_start_time, asUtc) ?? _parseTime(media?.start_time, asUtc)
+    end function
+
+    ' roDateTime.FromISO8601String() doesn't report failure on an empty or malformed string, so check the format first.
+    function _parseTime(value, asUtc)
+        if type(value) <> "roString" and type(value) <> "String" then return invalid
+        if not CreateObject("roRegex", "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", "").isMatch(value) then return invalid
+        return time.fromISO8601String(value, asUtc)
     end function
 end namespace

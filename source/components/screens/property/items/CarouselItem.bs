@@ -300,7 +300,7 @@ sub updateLiveVideoTag(media)
 end sub
 
 function getStartTimeString(media)
-    timestamp = time.fromISO8601String(media.start_time)
+    timestamp = MediaItemUtils.startTime(media, false)
     if timestamp = invalid then return invalid
 
     date = timestamp.asDateStringLoc("M/d")

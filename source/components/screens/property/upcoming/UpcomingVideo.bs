@@ -59,7 +59,12 @@ sub updateLiveState()
 end sub
 
 sub updateCountdownText()
-    secondsToStart = time.fromISO8601String(m.top.media.start_time, true).asSeconds() - time.now()
+    startTime = MediaItemUtils.startTime(m.top.media)
+    if startTime = invalid
+        secondsToStart = 0
+    else
+        secondsToStart = startTime.asSeconds() - time.now()
+    end if
 
     if secondsToStart <= 0
         m.countdown.text = "LIVE NOW!"
