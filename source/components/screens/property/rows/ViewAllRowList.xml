@@ -30,5 +30,15 @@ grids, since nothing else opens them). -->
         <!-- While true, the list holds focus but nothing in it looks focused. The first key
         press (other than Back) only reveals the focused card, and turns this off. -->
         <field id="hideFocus" type="boolean" value="false" />
+        <!-- Each filtered section's selected tab value, by section id. Kept here rather than on
+        the rows for the same reason as viewAllFocusedRow. A section without an entry has its
+        first tab selected. -->
+        <field id="filterSelections" type="assocArray" />
+        <!-- Each filtered section's drawn tabs (FilterTabItems), by section id. See
+        SectionRow.layoutOwnTabs. -->
+        <field id="filterTabNodes" type="assocArray" />
+        <!-- Whether each filtered section's cards row is showing its copy of the section's tabs
+        row, by section id. See SectionRow.updateOwnHeader. -->
+        <field id="headerCopyShown" type="assocArray" />
     </interface>
 </component>

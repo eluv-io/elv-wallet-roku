@@ -1,0 +1,17 @@
+import "pkg:/components/screens/property/rows/row_util.bs"
+
+sub update()
+    content = m.top.content
+    if content = invalid then return
+    if m.list = invalid
+        m.list = findViewAllRowList(m.top)
+        ' Its tab can be drawn after it's created.
+        if m.list <> invalid then m.list.observeFieldScoped("filterTabNodes", "update")
+    end if
+    if m.list = invalid or m.list.filterTabNodes = invalid then return
+    tabNodes = m.list.filterTabNodes[content.sectionId]
+    if tabNodes = invalid or content.index >= tabNodes.count() then return
+    tabNode = tabNodes[content.index]
+    tabNode.focusPercent = m.top.focusPercent
+    tabNode.rowListHasFocus = m.top.rowListHasFocus
+end sub

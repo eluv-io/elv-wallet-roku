@@ -39,6 +39,7 @@ sub init()
     m.rowList.clippingRect = [-listLeftPadding, 0, 1920, 1080]
     observe(m.rowList, "rowItemSelected", onSectionItemSelected)
     observe(m.rowList, "viewAllSelected", onViewAllSelected)
+    observe(m.rowList, "rowItemFocused", onRowItemFocused)
 
     ' Dummy label that isn't attached to the screen. We use that to measure text sizes.
     m.dummyLabel = createObject("roSGNode", "TvLabel")
@@ -213,6 +214,8 @@ sub onSectionsChanged()
 
     CarouselHelpers.updateZoomRowListHeights(m.rowList, content, m.dummyLabel)
 
+    ' The rows are rebuilt with their first filter tabs selected.
+    m.rowList.filterSelections = {}
     m.rowList.content = content
     m.spinner.visible = false
     m.btnSearch.visible = true
@@ -241,7 +244,7 @@ function sectionToNodes(section, decorations)
             pageId: m.page.id,
             sectionId: section.id
         }
-        newRows = CarouselHelpers.createCarouselSection(section, permissionContext, m.dummyLabel)
+        newRows = CarouselHelpers.createCarouselSection(section, permissionContext, m.dummyLabel, false, invalid, true)
     else if section.type = "hero"
         newRows = createHeroSections(section, decorations)
     else if section.type = "container"
@@ -456,6 +459,26 @@ function createNewSection(display = invalid)
     return section
 end function
 
+' Focusing a filter tab selects it: the tabs light it up, and the cards row below shows its cards.
+sub onRowItemFocused()
+    index = m.rowList.rowItemFocused ' [rowIndex, itemIndex]
+    if index = invalid or index.count() < 2 or index[0] < 0 or index[1] < 0 then return
+    content = m.rowList.content
+    tabs = content?.getChild(index[0])?.filterTabs
+    if tabs = invalid or index[1] >= tabs.options.count() then return
+
+    sectionId = content.getChild(index[0]).bgGroup
+    value = tabs.options[index[1]].value
+    selections = m.rowList.filterSelections ?? {}
+    previous = selections.lookup(sectionId) ?? tabs.options[0].value
+    if previous = value then return
+
+    selections[sectionId] = value
+    m.rowList.filterSelections = selections
+    ' The section's cards are in the row right below its tabs.
+    CarouselHelpers.applySectionFilter(content.getChild(index[0] + 1), value)
+end sub
+
 sub onSectionItemSelected(event)
     index = m.rowList.rowItemSelected ' [rowIndex, itemIndex]
     item = m.rowList.content.getChild(index[0]).getChild(index[1])
@@ -477,8 +500,8 @@ sub onSectionItemSelected(event)
             m.top.getScene().dialog = invalid
         end sub)
         m.top.getScene().dialog = dialog
-    else if itemType = "Spacer"
-        ' No-Op
+    else if itemType = "Spacer" or itemType = "FilterTabSlot" or itemType = "FilterEmptyItem"
+        ' No-Op. A filter tab is selected as soon as it's focused (see onRowItemFocused).
     else
         Toast.show(`to be impl: type=${itemType}`)
     end if

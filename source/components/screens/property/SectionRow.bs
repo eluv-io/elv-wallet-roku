@@ -17,11 +17,15 @@ sub init()
     m.viewAllFill = m.top.findNode("viewAllFill")
     m.viewAllBorder = m.top.findNode("viewAllBorder")
     m.viewAllText = m.top.findNode("viewAllText")
+    m.headerCopyShown = false
 end sub
 
 sub onSectionChanged()
     content = m.top.rowContent
-    m.title.text = content.title
+    ' Set on a filtered section's cards row: a copy of its tabs row to draw while it's focused
+    ' (see CarouselHelpers._addFilterHeaderCopy).
+    m.headerCopy = content.filterHeaderCopy
+    m.title.text = m.headerCopy?.title ?? content.title
 
     yOffset = 0
     decorations = content.customDecorations ?? []
@@ -38,10 +42,74 @@ sub onSectionChanged()
     end for
     ' Put the title below all the decorations
     m.title.translation = [0, yOffset + SectionConstants.SECTION_TOP_PADDING]
-    layoutViewAll(content)
+    if m.headerCopy <> invalid
+        ' Where the tabs row puts it, in the band above this row's cards.
+        m.title.translation = [0, -content.zoomPadding + SectionConstants.SECTION_TOP_PADDING]
+    end if
+    layoutViewAll(content.viewAllSection <> invalid or m.headerCopy?.hasViewAll = true)
+    layoutHeaderCopyTabs(content)
+    layoutOwnTabs(content)
 
     layoutBackground(content, yOffset)
+    onRowFocusChange()
 end sub
+
+' The copy's tabs, laid out like the tabs row lays out the real ones. They only draw, and show
+' which tab is selected.
+sub layoutHeaderCopyTabs(content)
+    if m.copyTabs = invalid then m.copyTabs = m.top.createChild("Group")
+    createTabs(m.copyTabs, m.headerCopy?.chips, content.chipSpacing)
+    m.copyTabs.translation = [0, -(content.zoomPadding ?? 0) + (content.copyTabsY ?? 0)]
+end sub
+
+' A tabs row's tabs, over its items (see CarouselHelpers._createFilterTabsRow). They're handed
+' to the list, for the row's FilterTabSlots to pass focus on to.
+sub layoutOwnTabs(content)
+    if m.ownTabs = invalid then m.ownTabs = m.top.createChild("Group")
+    chips = content.filterTabChips
+    tabs = createTabs(m.ownTabs, chips, content.chipSpacing)
+    m.ownTabs.translation = [0, content.tabsY ?? 0]
+    list = findViewAllRowList(m.top)
+    m.ownTabNodes = tabs
+    if list = invalid or chips = invalid or chips.count() = 0 then return
+    tabNodes = list.filterTabNodes ?? {}
+    tabNodes[chips[0].sectionId] = tabs
+    list.filterTabNodes = tabNodes
+    if m.observesHeaderCopy <> true
+        m.observesHeaderCopy = true
+        list.observeFieldScoped("headerCopyShown", "updateOwnHeader")
+    end if
+    updateOwnHeader()
+end sub
+
+' Scrolling down from a tabs row to its cards, the list moves the tabs row up out of view while
+' the cards row's copy of it fades in. So it hides its header (but not its background) as soon as
+' that starts, rather than showing two of them.
+sub updateOwnHeader()
+    content = m.top.rowContent
+    if content?.filterTabChips = invalid then return
+    all = findViewAllRowList(m.top)?.headerCopyShown
+    shown = all <> invalid and all[content.bgGroup] = true
+    for each node in [m.title, m.viewAll, m.ownTabs]
+        node.opacity = shown ? 0 : 1
+    end for
+end sub
+
+function createTabs(parent, chips, spacing)
+    parent.removeChildren(parent.getChildren(-1, 0))
+    tabs = []
+    x = 0
+    for each chip in chips ?? []
+        node = parent.createChild("FilterTabItem")
+        node.width = chip.width
+        node.height = chip.height
+        node.content = chip
+        node.translation = [x, 0]
+        x += chip.width + (spacing ?? 0)
+        tabs.push(node)
+    end for
+    return tabs
+end function
 
 ' Draws this row's slice of its section's background, which can span several rows (see
 ' CarouselHelpers._assignBackgroundSlices). A row on its own gets the whole thing.
@@ -53,13 +121,13 @@ sub layoutBackground(content, yOffset)
     if sectionHeight <= 0 then sectionHeight = sliceHeight
 
     ' Push BG all the way to scene 0,yOffset
-    x = -m.bgColor.sceneBoundingRect().x
-    m.bgColor.translation = [x, yOffset]
-    m.bgColor.height = drawnHeight
-    m.bgImageClip.translation = [x, yOffset]
-    m.bgImageClip.clippingRect = [0, 0, 1920, drawnHeight]
-    ' The whole section's image, moved up so this row shows its part of it.
-    m.bgImage.translation = [0, -(content.bgOffset ?? 0)]
+    m.bg = {
+        x: -m.bgColor.sceneBoundingRect().x
+        y: yOffset
+        height: drawnHeight
+        offset: content.bgOffset ?? 0
+    }
+    placeBackground(0)
     m.bgImage.height = sectionHeight
     if strNotEmpty(content.display?.inline_background_color)
         m.bgColor.color = content.display?.inline_background_color
@@ -69,15 +137,55 @@ sub layoutBackground(content, yOffset)
     end if
 end sub
 
+' Places the row's background slice, grown upward by [band] past the top of the row.
+sub placeBackground(band)
+    if m.bg = invalid then return
+    m.bgColor.translation = [m.bg.x, m.bg.y - band]
+    m.bgColor.height = m.bg.height + band
+    m.bgImageClip.translation = [m.bg.x, m.bg.y - band]
+    m.bgImageClip.clippingRect = [0, 0, 1920, m.bg.height + band]
+    ' The whole section's image, moved up so this row shows its part of it.
+    m.bgImage.translation = [0, -(m.bg.offset - band)]
+end sub
+
 sub onRowFocusChange()
+    focusPercent = m.top.rowFocusPercent
+    zoomPadding = m.top.rowContent?.zoomPadding ?? SectionConstants.PROPERTY_LIST_TOP_PADDING
     ' Slide the title and decorations "down" as the row height increases,
     ' to keep it at the same position relative to the row items
-    m.top.translation = [0, SectionConstants.PROPERTY_LIST_TOP_PADDING * m.top.rowFocusPercent]
+    m.top.translation = [0, zoomPadding * focusPercent]
+
+    ' The header copy shows in the band the zoom opens, on the section's background.
+    if m.headerCopy <> invalid
+        for each node in [m.title, m.viewAll, m.copyTabs]
+            node.opacity = focusPercent
+        end for
+    end if
+    if m.headerCopy <> invalid
+        placeBackground(zoomPadding * focusPercent)
+        setHeaderCopyShown(focusPercent > 0)
+    end if
+
+    ' While its row has focus, a tab looks selected as soon as focus starts moving to it.
+    for each node in m.ownTabNodes ?? []
+        node.rowHasFocus = focusPercent > 0.5
+    end for
+end sub
+
+' Tells the tabs row whether this (cards) row's copy of it is showing. See updateOwnHeader.
+sub setHeaderCopyShown(shown as boolean)
+    if shown = m.headerCopyShown then return
+    m.headerCopyShown = shown
+    list = findViewAllRowList(m.top)
+    if list = invalid then return
+    all = list.headerCopyShown ?? {}
+    all[m.top.rowContent.bgGroup] = shown
+    list.headerCopyShown = all
 end sub
 
 ' Sits 32px after the title, vertically centered on it.
-sub layoutViewAll(content)
-    m.viewAll.visible = content.viewAllSection <> invalid
+sub layoutViewAll(visible as boolean)
+    m.viewAll.visible = visible
     if not m.viewAll.visible then return
 
     text = m.viewAllText

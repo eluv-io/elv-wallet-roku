@@ -7,6 +7,13 @@ import "pkg:/components/stores/permissions/PermissionUtil.bs"
 import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/RouterUtils.bs"
 namespace CarouselHelpers
+    ' Filter tabs, sized like Android's and the web wallet's box tabs (at 1080p).
+    const FILTER_TAB_HEIGHT = 60
+    const FILTER_TAB_H_PADDING = 40
+    const FILTER_TAB_MIN_WIDTH = 240
+    ' Width of the "Nothing to display" stand-in for a tab without cards.
+    const FILTER_EMPTY_WIDTH = 1200
+
     const SUPPORTED_ITEM_TYPES = {
         "media": 1,
         "external_link": 1, "property_link": 1, "subproperty_link": 1, "page_link": 1,
@@ -98,7 +105,9 @@ namespace CarouselHelpers
         end if
     end sub
 
-    function createCarouselSection(section, parentPermissionContext, dummyLabel, ignoreDisplayLimit = false, forceDisplayFormat = invalid)
+    ' [withFilterTabs] gives a section whose filter tabs show on the page a row of tabs above its
+    ' cards (see _splitFilteredSection).
+    function createCarouselSection(section, parentPermissionContext, dummyLabel, ignoreDisplayLimit = false, forceDisplayFormat = invalid, withFilterTabs = false)
         isBannerSection = (forceDisplayFormat ?? section.display.display_format) = "banner"
         titleLabelSettings = {
             fontStyle: "20_medium"
@@ -178,7 +187,6 @@ namespace CarouselHelpers
         else
             row = _createNewSection(section.display, section.id)
             row.update({ desiredHeight: rowHeight }, true)
-            row.title = rowTitle
 
             ' If set to 0, it means no limit, so we can show as many items as there are.
             displayLimit = displayLimit = 0 ? totalItems : displayLimit
@@ -186,12 +194,145 @@ namespace CarouselHelpers
             ' Append all the nodes we created to the row, up to displayLimit
             row.appendChildren(itemNodes.slice(0, displayLimit))
 
-            if (not ignoreDisplayLimit) and (totalItems > displayLimit or totalItems > SectionConstants.VIEW_ALL_THRESHOLD)
-                ' Drawn next to the row's title (SectionRow), focused through ViewAllFocus.
-                row.update({ viewAllSection: section }, true)
+            ' The row that shows the section's title and View All: the tabs row when there is one.
+            rows = [row]
+            headerRow = row
+            tabs = withFilterTabs ? filterTabs(section, m.top.property) : invalid
+            if tabs <> invalid and tabs.showOnPage
+                headerRow = _createFilterTabsRow(section, tabs, dummyLabel)
+                rows = [headerRow, row]
+                row.update({
+                    filterCards: row.getChildren(-1, 0)
+                    filterAttributeId: tabs.attributeId
+                    ' Sits right under its tabs, like one section (see updateZoomRowListHeights).
+                    rowTopPadding: 0
+                }, true)
+                applySectionFilter(row, tabs.options[0].value)
             end if
-            return [row]
+
+            headerRow.title = rowTitle
+            hasViewAll = (not ignoreDisplayLimit) and (totalItems > displayLimit or totalItems > SectionConstants.VIEW_ALL_THRESHOLD)
+            if hasViewAll
+                ' Drawn next to the row's title (SectionRow), focused through ViewAllFocus.
+                headerRow.update({ viewAllSection: section }, true)
+            end if
+            if rows.count() > 1
+                _addFilterHeaderCopy(row, headerRow, rowTitle, hasViewAll)
+            end if
+            return rows
         end if
+    end function
+
+    ' The section's filter tabs as { attributeId, options: [{ value, label }], showOnPage, corners },
+    ' or invalid when it has none. Same rules as Android and tvOS: an empty value is the "All" tab,
+    ' and a lone "All" isn't worth showing. Every style draws as "box" for now, with the corners
+    ' [property]'s styling.filter_style asks for: "rounded" (default), "squared" or "alternating".
+    function filterTabs(section, property)
+        filters = section?.filters
+        attributeId = filters?.primary_filter
+        if strNullOrEmpty(attributeId) then return invalid
+
+        options = []
+        hasValue = false
+        for each option in filters.filter_options ?? []
+            value = option?.primary_filter_value ?? ""
+            if value <> "" then hasValue = true
+            options.push({ value: value, label: value = "" ? "All" : value })
+        end for
+        if not hasValue then return invalid
+
+        corners = property?.styling?.filter_style
+        if corners <> "squared" and corners <> "alternating" then corners = "rounded"
+        return {
+            attributeId: attributeId
+            options: options
+            ' False means the tabs only show on the section's View All page.
+            showOnPage: filters.show_primary_filter_in_page_view = true
+            corners: corners
+        }
+    end function
+
+    ' Whether [sectionItem] belongs under the tab with [value]. Everything belongs under "All".
+    ' "__media-type" filters by the media's type, anything else by one of its attributes, whose
+    ' value may be a list or a single string.
+    function filterMatches(sectionItem, attributeId, value) as boolean
+        if value = "" then return true
+        media = sectionItem?.media
+        if media = invalid then return false
+        if attributeId = "__media-type" then return media.media_type = value
+
+        values = media.attributes?.lookup(attributeId)
+        if values = invalid then return false
+        if type(values) = "roString" or type(values) = "String" then return values = value
+        for each attributeValue in values
+            if attributeValue = value then return true
+        end for
+        return false
+    end function
+
+    ' Shows the cards of [cardsRow] (kept in its filterCards) that belong under the tab with [value].
+    ' A row needs at least one item, so a tab that matches nothing gets a "Nothing to display" item.
+    sub applySectionFilter(cardsRow, value)
+        attributeId = cardsRow.filterAttributeId
+        matching = []
+        for each node in cardsRow.filterCards
+            if filterMatches(node.aa?.item, attributeId, value) then matching.push(node)
+        end for
+        if matching.count() = 0
+            empty = createObject("roSGNode", "AAContentNode")
+            empty.update({
+                aa: { "type": "FilterEmptyItem" }
+                aspectRatio: FILTER_EMPTY_WIDTH / (cardsRow.desiredHeight ?? 200)
+            }, true)
+            matching.push(empty)
+        end if
+        cardsRow.removeChildren(cardsRow.getChildren(-1, 0))
+        cardsRow.appendChildren(matching)
+    end sub
+
+    ' The list keeps its focused row at the top of the screen, so while the cards are focused,
+    ' the tabs row (and the section's title) above them is out of view. So the cards row draws a
+    ' copy of it - title, View All and tabs, just for show - in the band its zoom opens up above
+    ' the cards while it's focused (see SectionRow and updateZoomRowListHeights).
+    sub _addFilterHeaderCopy(cardsRow, tabsRow, title, hasViewAll)
+        cardsRow.update({ filterHeaderCopy: { title: title ?? "", hasViewAll: hasViewAll, chips: tabsRow.filterTabChips } }, true)
+    end sub
+
+    ' A row of a section's filter tabs, to go above its cards. Being its own row, the list moves
+    ' focus between the tabs, and between them and the cards, by itself. Focusing a tab selects it
+    ' (see PropertyDetail.onRowItemFocused). Its rows share the section's background.
+    '
+    ' The row's own decoration (SectionRow) draws the tabs, from [filterTabChips]: the list clips a
+    ' row's items at its first item's left edge, which would cut off the first tab as it scales up.
+    ' The row's items (FilterTabSlot) only take focus, and pass it on to the drawn tabs.
+    function _createFilterTabsRow(section, tabs, dummyLabel)
+        row = _createNewSection(section.display, section.id)
+        row.update({ desiredHeight: FILTER_TAB_HEIGHT, filterTabs: tabs, rowBottomPadding: 0 }, true)
+        dummyLabel.update({ fontStyle: "28_semibold", maxLines: 1, wrap: false, width: 0 })
+        chips = []
+        for i = 0 to tabs.options.count() - 1
+            option = tabs.options[i]
+            dummyLabel.text = option.label
+            width = dummyLabel.boundingRect().width + FILTER_TAB_H_PADDING * 2
+            if width < FILTER_TAB_MIN_WIDTH then width = FILTER_TAB_MIN_WIDTH
+            chip = {
+                label: option.label
+                value: option.value
+                index: i
+                sectionId: section.id
+                corners: tabs.corners
+                width: width
+                height: FILTER_TAB_HEIGHT
+            }
+            chips.push(chip)
+            node = row.createChild("AAContentNode")
+            node.update({
+                aa: { "type": "FilterTabSlot", sectionId: section.id, index: i }
+                aspectRatio: width / FILTER_TAB_HEIGHT
+            }, true)
+        end for
+        row.update({ filterTabChips: chips }, true)
+        return row
     end function
 
     ' Returns a node for [item] if it needs to be rendered, or [invalid] otherwise
@@ -263,12 +404,17 @@ namespace CarouselHelpers
 
         bottomPadding = 36
         rowSpacing = zoomRowList.spacingAfterRow ?? 0
+        ' The list's default gap between items in a row.
+        chipSpacing = 20
         ' How much of each row its decorations take up, above its background.
         decorationHeights = createObject("roArray", rowCount, false)
         for i = 0 to rowCount - 1
             row = content.getChild(i)
             itemHeight = row.desiredHeight ?? 200
-            rowHeight = itemHeight + SectionConstants.SECTION_TOP_PADDING + bottomPadding
+            ' A section split into several rows (like filter tabs over cards) drops the padding
+            ' between them, so they read as one section.
+            rowBottomPadding = row.rowBottomPadding ?? bottomPadding
+            rowHeight = itemHeight + (row.rowTopPadding ?? SectionConstants.SECTION_TOP_PADDING) + rowBottomPadding
             ' A View All button needs the title line even when the row has no title
             if strNotEmpty(row.title) or row.viewAllSection <> invalid
                 rowHeight += titleFontHeight + 36 ' a lil' extra padding below title
@@ -282,12 +428,26 @@ namespace CarouselHelpers
             end for
 
             rowHeights[i] = rowHeight
-            rowZoomHeights[i] = rowHeight + listTopPadding
             rowItemHeights[i] = itemHeight
             rowItemZoomHeights[i] = itemHeight
+            rowItemYOffsets[i] = rowHeight - itemHeight - rowBottomPadding
 
-            rowItemYOffsets[i] = rowHeight - itemHeight - bottomPadding
-            rowItemZoomYOffsets[i] = rowItemYOffsets[i] + listTopPadding
+            ' Focusing a row opens a band above it. A filtered section's cards row draws a copy of
+            ' its tabs row there (see _addFilterHeaderCopy), so it opens one as tall as that row.
+            zoomPadding = listTopPadding
+            if row.filterTabChips <> invalid
+                row.update({ tabsY: rowItemYOffsets[i], chipSpacing: chipSpacing }, true)
+            end if
+            if row.filterHeaderCopy <> invalid and i > 0
+                zoomPadding = rowHeights[i - 1] + rowSpacing
+                row.update({
+                    zoomPadding: zoomPadding
+                    copyTabsY: rowItemYOffsets[i - 1]
+                    chipSpacing: chipSpacing
+                }, true)
+            end if
+            rowZoomHeights[i] = rowHeight + zoomPadding
+            rowItemZoomYOffsets[i] = rowItemYOffsets[i] + zoomPadding
         end for
 
         zoomRowList.rowHeight = rowHeights

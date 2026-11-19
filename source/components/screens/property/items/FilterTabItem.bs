@@ -1,0 +1,62 @@
+import "pkg:/components/screens/property/rows/row_util.bs"
+
+const FOCUS_SCALE = 1.08
+' How far the focus glow reaches past the tab's edges (see images/filter_tab_glow_*.9.png).
+const GLOW = 13
+' --property-text-secondary
+const UNSELECTED_COLOR = "#CCCCCC"
+
+sub init()
+    m.glow = m.top.findNode("glow")
+    m.fill = m.top.findNode("fill")
+    m.border = m.top.findNode("border")
+    m.label = m.top.findNode("label")
+end sub
+
+sub onContentChanged()
+    m.label.text = m.top.content.label
+    corners = m.top.content.corners ?? "rounded"
+    m.fill.uri = `pkg:/images/filter_tab_fill_${corners}.9.png`
+    m.border.uri = `pkg:/images/filter_tab_border_${corners}.9.png`
+    m.glow.uri = `pkg:/images/filter_tab_glow_${corners}.9.png`
+    if m.list = invalid
+        m.list = findViewAllRowList(m.top)
+        if m.list <> invalid then m.list.observeFieldScoped("filterSelections", "updateVisuals")
+    end if
+    updateVisuals()
+end sub
+
+sub onSizeChanged()
+    width = m.top.width
+    height = m.top.height
+    for each node in [m.fill, m.border, m.label]
+        node.width = width
+        node.height = height
+    end for
+    m.glow.translation = [-GLOW, -GLOW]
+    m.glow.width = width + GLOW * 2
+    m.glow.height = height + GLOW * 2
+    m.top.scaleRotateCenter = [width / 2, height / 2]
+end sub
+
+' Focusing a tab selects it, so a focused tab is also the selected one. Only focus scales it up:
+' scaling grows it past its edges, so a selected first tab would stick out past View All.
+sub updateVisuals()
+    content = m.top.content
+    if content = invalid then return
+    focusPercent = m.top.rowListHasFocus ? m.top.focusPercent : 0
+
+    ' Until a tab is picked, the first one ("All", when there is one) is selected.
+    selectedValue = invalid
+    if m.list <> invalid then selectedValue = m.list.filterSelections?.lookup(content.sectionId)
+    selected = selectedValue = invalid ? content.index = 0 : selectedValue = content.value
+    ' The list only reports the newly focused tab (which selects it) once focus has moved.
+    active = m.top.rowHasFocus and m.top.rowListHasFocus ? focusPercent > 0.5 : selected
+
+    m.fill.visible = active
+    m.glow.opacity = focusPercent
+    m.border.blendColor = active ? "#FFFFFF" : UNSELECTED_COLOR
+    m.label.color = active ? "#000000" : UNSELECTED_COLOR
+    scale = 1 + (FOCUS_SCALE - 1) * focusPercent
+    m.top.scale = [scale, scale]
+end sub

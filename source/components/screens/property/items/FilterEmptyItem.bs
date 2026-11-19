@@ -1,0 +1,5 @@
+sub onSizeChanged()
+    label = m.top.findNode("label")
+    label.width = m.top.width
+    label.height = m.top.height
+end sub

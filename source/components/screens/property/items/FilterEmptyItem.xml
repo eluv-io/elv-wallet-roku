@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Stands in for a section's cards when its selected filter tab matches none of them. A
+ZoomRowList row needs at least one item, so this keeps the row (and its height) in place. -->
+<component name="FilterEmptyItem" extends="Group">
+    <interface>
+        <field id="content" type="assocArray" />
+        <field id="width" type="float" onChange="onSizeChanged" />
+        <field id="height" type="float" onChange="onSizeChanged" />
+    </interface>
+    <children>
+        <TvLabel id="label" fontStyle="body_32" text="Nothing to display" vertAlign="center" />
+    </children>
+</component>

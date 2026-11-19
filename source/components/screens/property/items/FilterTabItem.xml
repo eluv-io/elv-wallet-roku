@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- One of a section's filter tabs, in the row above its cards (see CarouselHelpers.filterTabs).
+Box style, like the web wallet's: a grey outline, and filled white while selected or focused. The
+selected tab comes from ViewAllRowList.filterSelections, since the list only tells items about
+focus. Roku can't round corners at runtime, so each of the Property's filter_style corners has its
+own nine-patches (images/filter_tab_*.9.png). Focus also adds a glow, like Android's, since
+selected and focused look alike otherwise. -->
+<component name="FilterTabItem" extends="Group">
+    <interface>
+        <field id="content" type="assocArray" onChange="onContentChanged" />
+
+        <field id="width" type="float" onChange="onSizeChanged" />
+        <field id="height" type="float" onChange="onSizeChanged" />
+
+        <field id="focusPercent" type="float" onChange="updateVisuals" />
+        <!-- The list keeps focusPercent at 1 on its last focused item after focus leaves it. -->
+        <field id="rowListHasFocus" type="boolean" onChange="updateVisuals" />
+        <!-- Whether the tab's row has focus. Then the focused tab looks selected right away,
+        rather than once the list is done moving focus to it. -->
+        <field id="rowHasFocus" type="boolean" onChange="updateVisuals" />
+    </interface>
+    <children>
+        <Poster id="glow" opacity="0" />
+        <Poster id="fill" visible="false" />
+        <Poster id="border" />
+        <TvLabel
+            id="label"
+            fontStyle="28_semibold"
+            horizAlign="center"
+            vertAlign="center"
+            maxLines="1"
+        />
+    </children>
+</component>

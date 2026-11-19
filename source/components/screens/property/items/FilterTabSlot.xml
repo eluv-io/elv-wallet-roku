@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A filter tab's place in its tabs row. It draws nothing: the row's SectionRow draws the tab,
+since the list would cut off the first one as it scales up (see
+CarouselHelpers._createFilterTabsRow). This passes the list's focus on to it. -->
+<component name="FilterTabSlot" extends="Group">
+    <interface>
+        <field id="content" type="assocArray" onChange="update" />
+        <field id="focusPercent" type="float" onChange="update" />
+        <field id="rowListHasFocus" type="boolean" onChange="update" />
+    </interface>
+</component>
