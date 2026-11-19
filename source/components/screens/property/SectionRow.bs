@@ -58,7 +58,7 @@ end sub
 ' which tab is selected.
 sub layoutHeaderCopyTabs(content)
     if m.copyTabs = invalid then m.copyTabs = m.top.createChild("Group")
-    createTabs(m.copyTabs, m.headerCopy?.chips, content.chipSpacing)
+    createFilterTabs(m.copyTabs, m.headerCopy?.chips, content.chipSpacing)
     m.copyTabs.translation = [0, -(content.zoomPadding ?? 0) + (content.copyTabsY ?? 0)]
 end sub
 
@@ -67,7 +67,7 @@ end sub
 sub layoutOwnTabs(content)
     if m.ownTabs = invalid then m.ownTabs = m.top.createChild("Group")
     chips = content.filterTabChips
-    tabs = createTabs(m.ownTabs, chips, content.chipSpacing)
+    tabs = createFilterTabs(m.ownTabs, chips, content.chipSpacing)
     m.ownTabs.translation = [0, content.tabsY ?? 0]
     list = findViewAllRowList(m.top)
     m.ownTabNodes = tabs
@@ -95,21 +95,12 @@ sub updateOwnHeader()
     end for
 end sub
 
-function createTabs(parent, chips, spacing)
-    parent.removeChildren(parent.getChildren(-1, 0))
-    tabs = []
-    x = 0
-    for each chip in chips ?? []
-        node = parent.createChild("FilterTabItem")
-        node.width = chip.width
-        node.height = chip.height
-        node.content = chip
-        node.translation = [x, 0]
-        x += chip.width + (spacing ?? 0)
-        tabs.push(node)
-    end for
-    return tabs
-end function
+' An image tab sized itself to its image (see createFilterTabs).
+sub onFilterTabResized()
+    spacing = m.top.rowContent?.chipSpacing
+    placeFilterTabs(m.copyTabs?.getChildren(-1, 0), spacing)
+    placeFilterTabs(m.ownTabNodes, spacing)
+end sub
 
 ' Draws this row's slice of its section's background, which can span several rows (see
 ' CarouselHelpers._assignBackgroundSlices). A row on its own gets the whole thing.

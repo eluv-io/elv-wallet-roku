@@ -42,3 +42,29 @@ function findParentOfType(node, subtypes)
     end while
     return invalid
 end function
+
+' Draws [chips] (see CarouselHelpers.filterTabChips) as FilterTabItems in [parent], in a row
+' [spacing] apart, and returns them. An image tab sizes itself once its image loads, so the
+' calling component needs an onFilterTabResized() that calls placeFilterTabs again.
+function createFilterTabs(parent, chips, spacing)
+    parent.removeChildren(parent.getChildren(-1, 0))
+    tabs = []
+    for each chip in chips ?? []
+        node = parent.createChild("FilterTabItem")
+        node.width = chip.width
+        node.height = chip.height
+        node.content = chip
+        node.observeFieldScoped("width", "onFilterTabResized")
+        tabs.push(node)
+    end for
+    placeFilterTabs(tabs, spacing)
+    return tabs
+end function
+
+sub placeFilterTabs(tabs, spacing)
+    x = 0
+    for each node in tabs ?? []
+        node.translation = [x, 0]
+        x += node.width + (spacing ?? 0)
+    end for
+end sub

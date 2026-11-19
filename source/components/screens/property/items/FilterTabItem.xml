@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- One of a section's filter tabs, in the row above its cards (see CarouselHelpers.filterTabs).
-Box style, like the web wallet's: a grey outline, and filled white while selected or focused. The
-selected tab comes from ViewAllRowList.filterSelections, since the list only tells items about
+<!-- One of a section's filter tabs, in the row above its cards (see CarouselHelpers.filterTabs),
+in the web wallet's styles:
+  box: a grey outline, and filled white while selected or focused.
+  text: a grey label, white while selected, and dark on a white background while focused.
+  image: the option's image, faded while not selected. Its width follows the image's.
+The selected tab comes from ViewAllRowList.filterSelections, since the list only tells items about
 focus. Roku can't round corners at runtime, so each of the Property's filter_style corners has its
 own nine-patches (images/filter_tab_*.9.png). Focus also adds a glow, like Android's, since
 selected and focused look alike otherwise. -->
@@ -25,6 +28,7 @@ selected and focused look alike otherwise. -->
         <Poster id="glow" opacity="0" />
         <Poster id="fill" visible="false" />
         <Poster id="border" />
+        <Poster id="image" loadDisplayMode="scaleToFit" visible="false" />
         <TvLabel
             id="label"
             fontStyle="28_semibold"

@@ -4,10 +4,9 @@ import "pkg:/components/screens/property/CarouselHelpers.bs"
 import "pkg:/components/http/apis/PropertyApi.bs"
 import "pkg:/components/stores/permissions/PermissionsResolver.bs"
 import "pkg:/components/utils/str.bs"
-' Filter tabs, like the page's (see CarouselHelpers.filterTabs).
-const TAB_SPACING = 20
-' How far the grid moves down to make room for the tabs.
-const TABS_ROW_HEIGHT = 100
+import "pkg:/components/screens/property/rows/row_util.bs"
+' The gap between the tabs (see CarouselHelpers.filterTabs) and the grid.
+const TABS_BOTTOM_GAP = 40
 
 sub init()
     m.grid = m.top.findNode("grid")
@@ -100,33 +99,18 @@ sub layoutTabs(section)
     m.focusedTab = 0
     hasTabs = m.filterTabs <> invalid
     ' Where the grid sits while the header shows.
-    m.gridBaseY = m.gridY + (hasTabs ? TABS_ROW_HEIGHT : 0)
+    m.gridBaseY = m.gridY + (hasTabs ? m.filterTabs.height + TABS_BOTTOM_GAP : 0)
     scrollHeader()
     if not hasTabs then return
 
-    height = CarouselHelpers.FILTER_TAB_HEIGHT
-    m.dummyLabel.update({ fontStyle: "28_semibold", maxLines: 1, wrap: false, width: 0 })
-    x = 0
-    for i = 0 to m.filterTabs.options.count() - 1
-        option = m.filterTabs.options[i]
-        m.dummyLabel.text = option.label
-        width = m.dummyLabel.boundingRect().width + CarouselHelpers.FILTER_TAB_H_PADDING * 2
-        if width < CarouselHelpers.FILTER_TAB_MIN_WIDTH then width = CarouselHelpers.FILTER_TAB_MIN_WIDTH
-        node = m.tabs.createChild("FilterTabItem")
-        node.width = width
-        node.height = height
-        node.content = {
-            label: option.label
-            value: option.value
-            index: i
-            sectionId: section.id
-            corners: m.filterTabs.corners
-        }
-        node.translation = [x, 0]
-        x += width + TAB_SPACING
-        m.tabNodes.push(node)
-    end for
+    chips = CarouselHelpers.filterTabChips(section, m.filterTabs, m.dummyLabel)
+    m.tabNodes = createFilterTabs(m.tabs, chips, m.filterTabs.spacing)
     updateTabs()
+end sub
+
+' An image tab sized itself to its image (see createFilterTabs).
+sub onFilterTabResized()
+    placeFilterTabs(m.tabNodes, m.filterTabs?.spacing)
 end sub
 
 ' The selected tab lights up. While the tabs have focus, the focused one (which is also the
@@ -137,6 +121,7 @@ sub updateTabs()
         node = m.tabNodes[i]
         node.selected = i = m.selectedTab
         node.rowListHasFocus = tabsFocused
+        node.rowHasFocus = tabsFocused
         node.focusPercent = i = m.focusedTab ? 1 : 0
     end for
 end sub

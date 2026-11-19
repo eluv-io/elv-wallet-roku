@@ -1,24 +1,44 @@
 import "pkg:/components/screens/property/rows/row_util.bs"
+import "pkg:/components/utils/UrlUtil.bs"
 
 const FOCUS_SCALE = 1.08
 ' How far the focus glow reaches past the tab's edges (see images/filter_tab_glow_*.9.png).
 const GLOW = 13
 ' --property-text-secondary
 const UNSELECTED_COLOR = "#CCCCCC"
+' A text tab's label, while neither selected nor focused.
+const TEXT_UNSELECTED_COLOR = "#7B7B7B"
+' An image tab's opacity while not selected.
+const IMAGE_UNSELECTED_OPACITY = 0.5
 
 sub init()
     m.glow = m.top.findNode("glow")
     m.fill = m.top.findNode("fill")
     m.border = m.top.findNode("border")
     m.label = m.top.findNode("label")
+    m.image = m.top.findNode("image")
+    m.image.observeFieldScoped("loadStatus", "onImageLoaded")
 end sub
 
 sub onContentChanged()
-    m.label.text = m.top.content.label
-    corners = m.top.content.corners ?? "rounded"
+    content = m.top.content
+    m.style = content.style ?? "box"
+    m.label.text = content.label
+    m.label.fontStyle = m.style = "text" ? "body_32" : "28_semibold"
+    m.label.visible = m.style <> "image"
+    m.border.visible = m.style = "box"
+    ' Only box tabs take the property's corners.
+    corners = m.style = "box" ? (content.corners ?? "rounded") : "rounded"
     m.fill.uri = `pkg:/images/filter_tab_fill_${corners}.9.png`
     m.border.uri = `pkg:/images/filter_tab_border_${corners}.9.png`
     m.glow.uri = `pkg:/images/filter_tab_glow_${corners}.9.png`
+    m.image.visible = m.style = "image"
+    if m.style = "image"
+        m.image.height = m.top.height
+        ' Until it loads and the tab takes its width.
+        if m.image.width <= 0 then m.image.width = m.top.height
+        m.image.uri = UrlUtil.imageLinkToUrl(content.image, m.top.height)
+    end if
     if m.list = invalid
         m.list = findViewAllRowList(m.top)
         if m.list <> invalid then m.list.observeFieldScoped("filterSelections", "updateVisuals")
@@ -26,10 +46,17 @@ sub onContentChanged()
     updateVisuals()
 end sub
 
+' An image tab takes its image's width at the tab's height. Its row lays it out again (see
+' createFilterTabs).
+sub onImageLoaded()
+    if m.image.loadStatus <> "ready" or m.image.bitmapHeight <= 0 then return
+    m.top.width = m.top.height * m.image.bitmapWidth / m.image.bitmapHeight
+end sub
+
 sub onSizeChanged()
     width = m.top.width
     height = m.top.height
-    for each node in [m.fill, m.border, m.label]
+    for each node in [m.fill, m.border, m.label, m.image]
         node.width = width
         node.height = height
     end for
@@ -54,12 +81,22 @@ sub updateVisuals()
         selected = selectedValue = invalid ? content.index = 0 : selectedValue = content.value
     end if
     ' The list only reports the newly focused tab (which selects it) once focus has moved.
-    active = m.top.rowHasFocus and m.top.rowListHasFocus ? focusPercent > 0.5 : selected
+    rowFocused = m.top.rowHasFocus and m.top.rowListHasFocus
+    focused = rowFocused and focusPercent > 0.5
+    active = rowFocused ? focused : selected
 
-    m.fill.visible = active
+    if m.style = "text"
+        m.fill.visible = focused
+        m.label.color = focused ? "#000000" : active ? "#FFFFFF" : TEXT_UNSELECTED_COLOR
+    else if m.style = "image"
+        m.fill.visible = false
+        m.image.opacity = active ? 1 : IMAGE_UNSELECTED_OPACITY
+    else
+        m.fill.visible = active
+        m.border.blendColor = active ? "#FFFFFF" : UNSELECTED_COLOR
+        m.label.color = active ? "#000000" : UNSELECTED_COLOR
+    end if
     m.glow.opacity = focusPercent
-    m.border.blendColor = active ? "#FFFFFF" : UNSELECTED_COLOR
-    m.label.color = active ? "#000000" : UNSELECTED_COLOR
     scale = 1 + (FOCUS_SCALE - 1) * focusPercent
     m.top.scale = [scale, scale]
 end sub

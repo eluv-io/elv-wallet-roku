@@ -7,10 +7,13 @@ import "pkg:/components/stores/permissions/PermissionUtil.bs"
 import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/RouterUtils.bs"
 namespace CarouselHelpers
-    ' Filter tabs, sized like Android's and the web wallet's box tabs (at 1080p).
-    const FILTER_TAB_HEIGHT = 60
-    const FILTER_TAB_H_PADDING = 40
-    const FILTER_TAB_MIN_WIDTH = 240
+    ' Filter tabs, sized like Android's (at 1080p), per their style. See filterTabChips.
+    const FILTER_BOX_HEIGHT = 60
+    const FILTER_BOX_H_PADDING = 40
+    const FILTER_BOX_MIN_WIDTH = 240
+    const FILTER_TEXT_HEIGHT = 60
+    const FILTER_TEXT_H_PADDING = 20
+    const FILTER_IMAGE_HEIGHT = 160
     ' Width of the "Nothing to display" stand-in for a tab without cards.
     const FILTER_EMPTY_WIDTH = 1200
 
@@ -223,10 +226,12 @@ namespace CarouselHelpers
         end if
     end function
 
-    ' The section's filter tabs as { attributeId, options: [{ value, label }], showOnPage, corners },
-    ' or invalid when it has none. Same rules as Android and tvOS: an empty value is the "All" tab,
-    ' and a lone "All" isn't worth showing. Every style draws as "box" for now, with the corners
-    ' [property]'s styling.filter_style asks for: "rounded" (default), "squared" or "alternating".
+    ' The section's filter tabs as { attributeId, options: [{ value, label, image }], showOnPage,
+    ' style, corners, height, spacing }, or invalid when it has none. Same rules as Android and
+    ' tvOS: an empty value is the "All" tab, and a lone "All" isn't worth showing. The style is
+    ' the web's: "box" (default), "text", or "image" when every tab has an image. Box tabs have
+    ' the corners [property]'s styling.filter_style asks for: "rounded" (default), "squared" or
+    ' "alternating".
     function filterTabs(section, property)
         filters = section?.filters
         attributeId = filters?.primary_filter
@@ -234,22 +239,68 @@ namespace CarouselHelpers
 
         options = []
         hasValue = false
+        allHaveImages = true
         for each option in filters.filter_options ?? []
             value = option?.primary_filter_value ?? ""
             if value <> "" then hasValue = true
-            options.push({ value: value, label: value = "" ? "All" : value })
+            ' Prefer the TV image, like the search page's filters do.
+            image = option?.primary_filter_image_tv ?? option?.primary_filter_image
+            if image = invalid then allHaveImages = false
+            options.push({ value: value, label: value = "" ? "All" : value, image: image })
         end for
         if not hasValue then return invalid
 
+        style = filters.primary_filter_style
+        if style = "image" and not allHaveImages then style = "box"
+        if style <> "text" and style <> "image" then style = "box"
         corners = property?.styling?.filter_style
         if corners <> "squared" and corners <> "alternating" then corners = "rounded"
+        ' Android's sizes and gaps per style.
+        height = { box: FILTER_BOX_HEIGHT, text: FILTER_TEXT_HEIGHT, image: FILTER_IMAGE_HEIGHT }[style]
+        spacing = { box: 20, text: 16, image: 20 }[style]
         return {
             attributeId: attributeId
             options: options
             ' False means the tabs only show on the section's View All page.
             showOnPage: filters.show_primary_filter_in_page_view = true
+            style: style
             corners: corners
+            height: height
+            spacing: spacing
         }
+    end function
+
+    ' What FilterTabItem draws for each of [tabs] (see filterTabs) of [section]. Box and text tabs
+    ' are as wide as their label. Image tabs are as wide as their image, which isn't known until it
+    ' loads: they start out at 0 and size themselves.
+    function filterTabChips(section, tabs, dummyLabel)
+        font = tabs.style = "text" ? "body_32" : "28_semibold"
+        dummyLabel.update({ fontStyle: font, maxLines: 1, wrap: false, width: 0 })
+        chips = []
+        for i = 0 to tabs.options.count() - 1
+            option = tabs.options[i]
+            width = 0
+            if tabs.style = "box"
+                dummyLabel.text = option.label
+                width = dummyLabel.boundingRect().width + FILTER_BOX_H_PADDING * 2
+                if width < FILTER_BOX_MIN_WIDTH then width = FILTER_BOX_MIN_WIDTH
+            else if tabs.style = "text"
+                dummyLabel.text = option.label
+                width = dummyLabel.boundingRect().width + FILTER_TEXT_H_PADDING * 2
+            end if
+            chips.push({
+                label: option.label
+                value: option.value
+                image: option.image
+                index: i
+                sectionId: section.id
+                style: tabs.style
+                corners: tabs.corners
+                width: width
+                height: tabs.height
+            })
+        end for
+        return chips
     end function
 
     ' Whether [sectionItem] belongs under the tab with [value]. Everything belongs under "All".
@@ -307,28 +358,14 @@ namespace CarouselHelpers
     ' The row's items (FilterTabSlot) only take focus, and pass it on to the drawn tabs.
     function _createFilterTabsRow(section, tabs, dummyLabel)
         row = _createNewSection(section.display, section.id)
-        row.update({ desiredHeight: FILTER_TAB_HEIGHT, filterTabs: tabs, rowBottomPadding: 0 }, true)
-        dummyLabel.update({ fontStyle: "28_semibold", maxLines: 1, wrap: false, width: 0 })
-        chips = []
-        for i = 0 to tabs.options.count() - 1
-            option = tabs.options[i]
-            dummyLabel.text = option.label
-            width = dummyLabel.boundingRect().width + FILTER_TAB_H_PADDING * 2
-            if width < FILTER_TAB_MIN_WIDTH then width = FILTER_TAB_MIN_WIDTH
-            chip = {
-                label: option.label
-                value: option.value
-                index: i
-                sectionId: section.id
-                corners: tabs.corners
-                width: width
-                height: FILTER_TAB_HEIGHT
-            }
-            chips.push(chip)
+        row.update({ desiredHeight: tabs.height, filterTabs: tabs, rowBottomPadding: 0 }, true)
+        chips = filterTabChips(section, tabs, dummyLabel)
+        for each chip in chips
             node = row.createChild("AAContentNode")
             node.update({
-                aa: { "type": "FilterTabSlot", sectionId: section.id, index: i }
-                aspectRatio: width / FILTER_TAB_HEIGHT
+                aa: { "type": "FilterTabSlot", sectionId: section.id, index: chip.index }
+                ' The slots draw nothing, so an image tab's, whose width isn't known yet, can be square.
+                aspectRatio: (chip.width > 0 ? chip.width : chip.height) / chip.height
             }, true)
         end for
         row.update({ filterTabChips: chips }, true)
@@ -404,8 +441,6 @@ namespace CarouselHelpers
 
         bottomPadding = 36
         rowSpacing = zoomRowList.spacingAfterRow ?? 0
-        ' The list's default gap between items in a row.
-        chipSpacing = 20
         ' How much of each row its decorations take up, above its background.
         decorationHeights = createObject("roArray", rowCount, false)
         for i = 0 to rowCount - 1
@@ -436,14 +471,14 @@ namespace CarouselHelpers
             ' its tabs row there (see _addFilterHeaderCopy), so it opens one as tall as that row.
             zoomPadding = listTopPadding
             if row.filterTabChips <> invalid
-                row.update({ tabsY: rowItemYOffsets[i], chipSpacing: chipSpacing }, true)
+                row.update({ tabsY: rowItemYOffsets[i], chipSpacing: row.filterTabs.spacing }, true)
             end if
             if row.filterHeaderCopy <> invalid and i > 0
                 zoomPadding = rowHeights[i - 1] + rowSpacing
                 row.update({
                     zoomPadding: zoomPadding
                     copyTabsY: rowItemYOffsets[i - 1]
-                    chipSpacing: chipSpacing
+                    chipSpacing: content.getChild(i - 1).filterTabs?.spacing ?? 0
                 }, true)
             end if
             rowZoomHeights[i] = rowHeight + zoomPadding
