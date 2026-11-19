@@ -17,7 +17,11 @@ sub init()
     m.selectedTab = 0
     m.focusedTab = 0
     m.gridY = m.grid.translation[1]
+    m.gridBaseY = m.gridY
+    m.titleY = m.title.translation[1]
+    m.tabsY = m.tabs.translation[1]
     observe(m.tabs, "focusedChild", updateTabs)
+    observe(m.grid, "currFocusRow", scrollHeader)
 
     ' Dummy label that isn't attached to the screen. We use that to measure text sizes.
     m.dummyLabel = createObject("roSGNode", "TvLabel")
@@ -95,7 +99,9 @@ sub layoutTabs(section)
     m.selectedTab = 0
     m.focusedTab = 0
     hasTabs = m.filterTabs <> invalid
-    m.grid.translation = [m.grid.translation[0], m.gridY + (hasTabs ? TABS_ROW_HEIGHT : 0)]
+    ' Where the grid sits while the header shows.
+    m.gridBaseY = m.gridY + (hasTabs ? TABS_ROW_HEIGHT : 0)
+    scrollHeader()
     if not hasTabs then return
 
     height = CarouselHelpers.FILTER_TAB_HEIGHT
@@ -173,6 +179,19 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return false
 end function
+
+' The title and tabs scroll away as if they were above the grid's first row: leaving that row
+' moves the grid up into their space, and they move with the row. currFocusRow moves smoothly
+' while the grid scrolls, so they keep pace with it.
+sub scrollHeader()
+    focusRow = m.grid.currFocusRow
+    headerHeight = m.gridBaseY - m.titleY
+    gridShift = headerHeight * (focusRow < 1 ? focusRow : 1)
+    m.grid.translation = [m.grid.translation[0], m.gridBaseY - gridShift]
+    offset = gridShift + focusRow * (m.grid.itemSize[1] + m.grid.itemSpacing[1])
+    m.title.translation = [m.title.translation[0], m.titleY - offset]
+    m.tabs.translation = [m.tabs.translation[0], m.tabsY - offset]
+end sub
 
 sub onItemSelected()
     item = m.grid.content.getChild(m.grid.itemFocused)?.aa?.item
