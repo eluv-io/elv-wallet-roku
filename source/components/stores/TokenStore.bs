@@ -105,7 +105,6 @@ function GetActivationData(property) as object
     ' TODO: veryify that this is different across devices
     dest += `&installId=${sha512(deviceInfo.GetChannelClientId())}`
     dest += `&origin=${deviceInfo.GetModelDisplayName()}`
-    if loginProvider <> "ory" then dest += `&clear=`
     ' For testing: expire 20 seconds after preemptive refresh threshold (ttl is in hours)
     ' dest += `&ttl=${(PREEMPTIVE_REFRESH_THRESHOLD_SECONDS + 20) / 60 / 60}`
     dest += "#/login"
