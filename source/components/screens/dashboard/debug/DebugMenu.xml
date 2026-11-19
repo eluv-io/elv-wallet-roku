@@ -10,7 +10,7 @@
             <TvLabel id="envLabel" />
             <TvButton id="envButton" />
             <Spacer height="30" />
-            <CheckList id="checkList">
+            <CheckList id="checkList" vertFocusAnimationStyle="floatingFocus">
                 <ContentNode role="content">
                     <ContentNode title="Staging" />
                     <ContentNode title="Bypass &quot;Coming Soon&quot;" />
