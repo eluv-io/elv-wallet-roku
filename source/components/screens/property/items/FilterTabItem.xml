@@ -18,6 +18,8 @@ selected and focused look alike otherwise. -->
         <!-- Whether the tab's row has focus. Then the focused tab looks selected right away,
         rather than once the list is done moving focus to it. -->
         <field id="rowHasFocus" type="boolean" onChange="updateVisuals" />
+        <!-- Whether the tab is selected, for tabs outside a ViewAllRowList (like MediaGrid's). -->
+        <field id="selected" type="boolean" onChange="updateVisuals" />
     </interface>
     <children>
         <Poster id="glow" opacity="0" />

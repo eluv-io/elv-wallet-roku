@@ -4,9 +4,20 @@ import "pkg:/components/screens/property/CarouselHelpers.bs"
 import "pkg:/components/http/apis/PropertyApi.bs"
 import "pkg:/components/stores/permissions/PermissionsResolver.bs"
 import "pkg:/components/utils/str.bs"
+' Filter tabs, like the page's (see CarouselHelpers.filterTabs).
+const TAB_SPACING = 20
+' How far the grid moves down to make room for the tabs.
+const TABS_ROW_HEIGHT = 100
+
 sub init()
     m.grid = m.top.findNode("grid")
     m.title = m.top.findNode("title")
+    m.tabs = m.top.findNode("tabs")
+    m.tabNodes = []
+    m.selectedTab = 0
+    m.focusedTab = 0
+    m.gridY = m.grid.translation[1]
+    observe(m.tabs, "focusedChild", updateTabs)
 
     ' Dummy label that isn't attached to the screen. We use that to measure text sizes.
     m.dummyLabel = createObject("roSGNode", "TvLabel")
@@ -67,8 +78,101 @@ sub onSectionChanged()
         sectionId: section.id
     }
     nodes = CarouselHelpers.createCarouselSection(section, permissionContext, m.dummyLabel, true, "grid")
-    m.grid.content = nodes[0]
+    content = nodes[0]
+    ' Even when the section hides them on its page.
+    m.filterTabs = CarouselHelpers.filterTabs(section, m.top.property)
+    if m.filterTabs <> invalid
+        content.update({ filterCards: content.getChildren(-1, 0), filterAttributeId: m.filterTabs.attributeId }, true)
+        CarouselHelpers.applySectionFilter(content, m.filterTabs.options[0].value)
+    end if
+    layoutTabs(section)
+    m.grid.content = content
 end sub
+
+sub layoutTabs(section)
+    m.tabs.removeChildren(m.tabs.getChildren(-1, 0))
+    m.tabNodes = []
+    m.selectedTab = 0
+    m.focusedTab = 0
+    hasTabs = m.filterTabs <> invalid
+    m.grid.translation = [m.grid.translation[0], m.gridY + (hasTabs ? TABS_ROW_HEIGHT : 0)]
+    if not hasTabs then return
+
+    height = CarouselHelpers.FILTER_TAB_HEIGHT
+    m.dummyLabel.update({ fontStyle: "28_semibold", maxLines: 1, wrap: false, width: 0 })
+    x = 0
+    for i = 0 to m.filterTabs.options.count() - 1
+        option = m.filterTabs.options[i]
+        m.dummyLabel.text = option.label
+        width = m.dummyLabel.boundingRect().width + CarouselHelpers.FILTER_TAB_H_PADDING * 2
+        if width < CarouselHelpers.FILTER_TAB_MIN_WIDTH then width = CarouselHelpers.FILTER_TAB_MIN_WIDTH
+        node = m.tabs.createChild("FilterTabItem")
+        node.width = width
+        node.height = height
+        node.content = {
+            label: option.label
+            value: option.value
+            index: i
+            sectionId: section.id
+            corners: m.filterTabs.corners
+        }
+        node.translation = [x, 0]
+        x += width + TAB_SPACING
+        m.tabNodes.push(node)
+    end for
+    updateTabs()
+end sub
+
+' The selected tab lights up. While the tabs have focus, the focused one (which is also the
+' selected one) scales up too.
+sub updateTabs()
+    tabsFocused = m.tabs.isInFocusChain()
+    for i = 0 to m.tabNodes.count() - 1
+        node = m.tabNodes[i]
+        node.selected = i = m.selectedTab
+        node.rowListHasFocus = tabsFocused
+        node.focusPercent = i = m.focusedTab ? 1 : 0
+    end for
+end sub
+
+' Focusing a tab selects it, like on the page.
+sub focusTab(index)
+    if index < 0 or index >= m.tabNodes.count() then return
+    m.focusedTab = index
+    if index <> m.selectedTab
+        m.selectedTab = index
+        CarouselHelpers.applySectionFilter(m.grid.content, m.filterTabs.options[index].value)
+        m.grid.jumpToItem = 0
+    end if
+    updateTabs()
+end sub
+
+' Up from the grid's first row goes to the tabs (the grid keeps the keys it moves on), and Down
+' from them goes back to the grid.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or m.tabNodes.count() = 0 then return false
+    if m.tabs.isInFocusChain()
+        if key = "left"
+            focusTab(m.focusedTab - 1)
+            return true
+        else if key = "right"
+            focusTab(m.focusedTab + 1)
+            return true
+        else if key = "down"
+            m.grid.setFocus(true)
+            updateTabs()
+            return true
+        end if
+        return key = "up" or key = "OK"
+    end if
+    if key = "up" and m.grid.isInFocusChain()
+        m.focusedTab = m.selectedTab
+        m.tabs.setFocus(true)
+        updateTabs()
+        return true
+    end if
+    return false
+end function
 
 sub onItemSelected()
     item = m.grid.content.getChild(m.grid.itemFocused)?.aa?.item

@@ -16,6 +16,8 @@
             fontStyle="body_32"
             translation="[114, 60]"
         />
+        <!-- The section's filter tabs, when it has any. The grid moves down to make room. -->
+        <Group id="tabs" translation="[114, 140]" focusable="true" />
         <MarkupGrid
             id="grid"
             itemComponentName="SectionItem"
