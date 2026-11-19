@@ -160,13 +160,12 @@ namespace CarouselHelpers
         if section.display?.hide_title = true then rowTitle = invalid
 
         if isBannerSection
-            ' Create a whole row for every item of a Banner section. That's the only way to get items in different rows
-            ' This has a potential bug where section bg images will "restart" for every item.
-            ' Solid color bg will also act weird when scrolling between rows.
+            ' Create a whole row for every item of a Banner section. That's the only way to get items in different rows.
+            ' The rows share the section's background (see updateZoomRowListHeights).
             ' Also ignore display limit / viewall for banner sections
             rows = []
             for i = 0 to totalItems - 1
-                row = _createNewSection(section.display)
+                row = _createNewSection(section.display, section.id)
                 row.update({ desiredHeight: rowHeight }, true)
                 if i = 0
                     ' Only show title above the first banner
@@ -177,7 +176,7 @@ namespace CarouselHelpers
             end for
             return rows
         else
-            row = _createNewSection(section.display)
+            row = _createNewSection(section.display, section.id)
             row.update({ desiredHeight: rowHeight }, true)
             row.title = rowTitle
 
@@ -263,6 +262,9 @@ namespace CarouselHelpers
         rowTitleOffsets = createObject("roArray", rowCount, false)
 
         bottomPadding = 36
+        rowSpacing = zoomRowList.spacingAfterRow ?? 0
+        ' How much of each row its decorations take up, above its background.
+        decorationHeights = createObject("roArray", rowCount, false)
         for i = 0 to rowCount - 1
             row = content.getChild(i)
             itemHeight = row.desiredHeight ?? 200
@@ -273,8 +275,10 @@ namespace CarouselHelpers
             end if
 
             decorations = row.customDecorations ?? []
+            decorationHeights[i] = 0
             for each decoration in decorations
                 rowHeight += decoration.height ?? 0
+                decorationHeights[i] += decoration.height ?? 0
             end for
 
             rowHeights[i] = rowHeight
@@ -293,6 +297,48 @@ namespace CarouselHelpers
         zoomRowList.rowItemYOffset = rowItemYOffsets
         zoomRowList.rowItemZoomYOffset = rowItemZoomYOffsets
         zoomRowList.rowTitleOffset = rowTitleOffsets
+
+        _assignBackgroundSlices(content, rowHeights, decorationHeights, rowSpacing)
+    end sub
+
+    ' A section can span several rows (a banner section has one per banner), but its background
+    ' should read as one: one solid block of color, one image across all of them. So each row of a
+    ' section (rows with the same bgGroup, next to each other) draws its slice of the section's
+    ' background. SectionRow reads these fields:
+    '   bgOffset: where the row's slice starts, from the top of the section's background.
+    '   bgGroupHeight: the section's whole background height, the gaps below its rows included.
+    '   bgGapBelow: how far the row's slice runs past its bottom, to cover the gap to the next
+    '     row - its own section's, or the next section, which the background then runs into.
+    ' Rows are sized here unzoomed, so the slices can be a little off while a row zooms in.
+    sub _assignBackgroundSlices(content, rowHeights, decorationHeights, rowSpacing)
+        rowCount = content.getChildCount()
+        first = 0
+        while first < rowCount
+            group = content.getChild(first).bgGroup ?? ""
+            last = first
+            if group <> ""
+                while last + 1 < rowCount and (content.getChild(last + 1).bgGroup ?? "") = group
+                    last += 1
+                end while
+            end if
+
+            ' A row's background starts below its decorations, and covers the gap below it.
+            offsets = []
+            total = 0
+            for i = first to last
+                offsets.push(total)
+                total += rowHeights[i] - decorationHeights[i] + rowSpacing
+            end for
+
+            for i = first to last
+                content.getChild(i).update({
+                    bgOffset: offsets[i - first]
+                    bgGroupHeight: total
+                    bgGapBelow: rowSpacing
+                }, true)
+            end for
+            first = last + 1
+        end while
     end sub
 
     ' Thumbnail height for a section row, set on section.display.card_size and
@@ -344,10 +390,14 @@ namespace CarouselHelpers
         return display
     end function
 
-    function _createNewSection(display = invalid)
+    ' [sectionId] marks the rows of one section, which share its background (see _assignBackgroundSlices).
+    function _createNewSection(display = invalid, sectionId = "")
         section = createObject("roSGNode", "AAContentNode")
         if display <> invalid
             section.update({ display: display }, true)
+        end if
+        if sectionId <> ""
+            section.update({ bgGroup: sectionId }, true)
         end if
         return section
     end function

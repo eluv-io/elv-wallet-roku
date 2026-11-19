@@ -9,7 +9,10 @@
     </interface>
     <children>
         <Spacer id="bgColor" width="1920" />
-        <Poster id="bgImage" width="1920" />
+        <!-- Clips the image to this row's slice of its section's background. -->
+        <Group id="bgImageClip">
+            <Poster id="bgImage" width="1920" />
+        </Group>
         <TvLabel id="title" fontStyle="body_32" />
         <!-- Rows with more items than they show get a View All button next to their title.
         Focus is handled by ViewAllFocus; this only draws it. -->

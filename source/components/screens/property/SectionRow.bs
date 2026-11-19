@@ -10,6 +10,7 @@ const VIEW_ALL_V_PADDING = 10
 
 sub init()
     m.bgColor = m.top.findNode("bgColor")
+    m.bgImageClip = m.top.findNode("bgImageClip")
     m.bgImage = m.top.findNode("bgImage")
     m.title = m.top.findNode("title")
     m.viewAll = m.top.findNode("viewAll")
@@ -39,16 +40,32 @@ sub onSectionChanged()
     m.title.translation = [0, yOffset + SectionConstants.SECTION_TOP_PADDING]
     layoutViewAll(content)
 
+    layoutBackground(content, yOffset)
+end sub
+
+' Draws this row's slice of its section's background, which can span several rows (see
+' CarouselHelpers._assignBackgroundSlices). A row on its own gets the whole thing.
+sub layoutBackground(content, yOffset)
+    sliceHeight = m.top.height - yOffset
+    ' Covers the gap down to the next row, so there's no seam between rows or sections.
+    drawnHeight = sliceHeight + (content.bgGapBelow ?? 0)
+    sectionHeight = content.bgGroupHeight ?? 0
+    if sectionHeight <= 0 then sectionHeight = sliceHeight
+
     ' Push BG all the way to scene 0,yOffset
-    m.bgColor.translation = [-m.bgColor.sceneBoundingRect().x, yOffset]
-    m.bgImage.translation = [-m.bgImage.sceneBoundingRect().x, yOffset]
-    m.bgColor.height = m.top.height - yOffset
-    m.bgImage.height = m.top.height - yOffset
+    x = -m.bgColor.sceneBoundingRect().x
+    m.bgColor.translation = [x, yOffset]
+    m.bgColor.height = drawnHeight
+    m.bgImageClip.translation = [x, yOffset]
+    m.bgImageClip.clippingRect = [0, 0, 1920, drawnHeight]
+    ' The whole section's image, moved up so this row shows its part of it.
+    m.bgImage.translation = [0, -(content.bgOffset ?? 0)]
+    m.bgImage.height = sectionHeight
     if strNotEmpty(content.display?.inline_background_color)
         m.bgColor.color = content.display?.inline_background_color
     end if
     if content.display?.inline_background_image <> invalid
-        m.bgImage.uri = UrlUtil.imageLinkToUrl(content.display?.inline_background_image, m.bgImage.height)
+        m.bgImage.uri = UrlUtil.imageLinkToUrl(content.display?.inline_background_image, sectionHeight)
     end if
 end sub
 
