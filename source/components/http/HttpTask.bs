@@ -3,6 +3,7 @@ import "pkg:/components/utils/SignOutHelper.bs"
 import "pkg:/components/utils/str.bs"
 import "pkg:/components/utils/UrlUtil.bs"
 import "pkg:/components/utils/promise.bs"
+import "pkg:/components/utils/DebugSettings.bs"
 
 sub init()
     m.top.functionName = "EventLoop"
@@ -12,7 +13,8 @@ sub init()
     m.top.observeField("request", m.port)
 
     m.registry = createObject("roRegistrySection", "http")
-    m.top.staging = m.registry.read("staging") = "true"
+    ' Only the DebugMenu sets it, so builds without one never use staging.
+    m.top.staging = DebugSettings.isAvailable() and m.registry.read("staging") = "true"
     m.top.observeField("staging", m.port)
 end sub
 

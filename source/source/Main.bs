@@ -1,7 +1,21 @@
 import "pkg:/components/stores/Env.bs"
 import "pkg:/components/http/http.bs"
+import "pkg:/components/utils/DebugSettings.bs"
 
 sub MainInit(screen, args)
+    ' Only the DebugMenu switches to demov3, so builds without one go back to main, without the
+    ' other env's cached config and data (stores.init wipes the rest).
+    envRegistry = createObject("roRegistrySection", "env")
+    envWasReset = envRegistry.read("current_env_name") = "demov3" and not DebugSettings.isAvailable()
+    if envWasReset
+        envRegistry.write("current_env_name", "main")
+        envRegistry.flush()
+        configRegistry = createObject("roRegistrySection", "config")
+        configRegistry.delete("config")
+        configRegistry.flush()
+    end if
+    screen.getGlobalNode().addFields({ envWasReset: envWasReset })
+
     ' Check if config already persisted
     registry = createObject("roRegistrySection", "config")
     if registry.exists("config")

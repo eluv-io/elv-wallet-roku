@@ -1,6 +1,7 @@
 import "pkg:/components/utils/Base58.bs"
 import "pkg:/components/utils/SignOutHelper.bs"
 import "pkg:/components/stores/stores.bs"
+import "pkg:/components/utils/DebugSettings.bs"
 
 sub init()
     signOutButton = m.top.findNode("btn_signout")
@@ -43,7 +44,7 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     handled = false
-    if press
+    if press and DebugSettings.isAvailable()
         if key = magicDebugSequence[m.magicSequenceIndex]
             m.magicSequenceIndex = m.magicSequenceIndex + 1
             if m.magicSequenceIndex = magicDebugSequence.count()

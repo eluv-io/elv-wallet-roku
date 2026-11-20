@@ -1,8 +1,21 @@
+import "pkg:/components/utils/CustomBuild.bs"
+
 ' Developer toggles set from the DebugMenu, persisted across launches.
 namespace DebugSettings
+    ' The production Media Wallet channel's Channel Store id (roAppInfo.GetID()).
+    const PRODUCTION_CHANNEL_ID = "799270"
+
+    ' Whether the DebugMenu can be opened: everywhere but the production channel and Custom ("Single
+    ' Property") builds. Sideloaded builds ("dev") and the beta channel have their own ids.
+    function isAvailable() as boolean
+        if CustomBuild.isSinglePropertyMode() then return false
+        return createObject("roAppInfo").getID() <> DebugSettings.PRODUCTION_CHANNEL_ID
+    end function
+
     ' Opens an inaccessible ("Coming Soon") Property's Discover card anyway, so its pages can be
     ' worked on. The focused card's overlay still draws, only the click goes through.
     function bypassInaccessible() as boolean
+        if not DebugSettings.isAvailable() then return false
         return createObject("roRegistrySection", "debug").read("bypassInaccessible") = "true"
     end function
 
