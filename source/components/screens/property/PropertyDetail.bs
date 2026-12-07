@@ -21,13 +21,22 @@ const SUPPORTED_ITEM_TYPES = { "media": 1,
 }
 
 sub init()
+    m.pageBg = m.top.findNode("pageBg")
+    m.bgArt = m.top.findNode("bgArt")
+    m.bgGradient = m.top.findNode("bgGradient")
+    m.bgFade = m.top.findNode("bgFade")
     m.bgImage = m.top.findNode("bgImage")
     m.bgVideo = m.top.findNode("bgVideo")
     ' The router detaches and hides this view while another screen is on top (e.g. the video player).
     ' Roku can only play one video at a time, so stop the background video while we're hidden.
+    m.isScrolled = false
+    m.hasPageColor = false
+    ' Roku can only play one video at a time, so stop the background video while we're hidden.
     observe(m.top, "visible", sub()
         m.bgVideo.active = m.top.visible
     end sub)
+    ' BackgroundVideo shows itself once it's playing.
+    observe(m.bgVideo, "visible", updateBackground)
     m.spinner = m.top.findNode("spinner")
     ' Size the spinner and center it on screen (translation is its top-left corner)
     m.spinner.poster.width = 80
@@ -64,6 +73,13 @@ sub init()
     ' Only show action buttons when top row is focused.
     observe(m.rowList, "currFocusRow", sub()
         scrollPosition = m.rowList.currFocusRow
+        scrollOffset = listScrollOffset(m.rowList, scrollPosition)
+        isScrolled = scrollOffset > 0
+        if isScrolled <> m.isScrolled
+            m.isScrolled = isScrolled
+            updateBackground()
+        end if
+        m.bgArt.translation = [0, -scrollOffset]
         if scrollPosition < 1
             ' Scrolling is between 0 and 1, update action button opacity
             m.btnSearch.opacity = 1 - scrollPosition
@@ -209,8 +225,17 @@ sub onSectionsChanged()
         content.appendChild(row)
     end if
 
-    m.bgImage.uri = UrlUtil.imageLinkToUrl(heroSectionBgImage ?? m.page.layout.background_image, m.bgImage.height)
+    bgImageLink = heroSectionBgImage ?? m.page.layout.background_image
+    m.bgImage.uri = UrlUtil.imageLinkToUrl(bgImageLink, m.bgImage.height)
     m.bgVideo.link = heroSectionBgVideo ?? {}
+
+    ' Like tvOS and Android: drawn behind the whole page, and the background art fades into it.
+    pageColor = m.page.background_color
+    m.hasPageColor = strNotEmpty(pageColor)
+    m.pageBg.color = m.hasPageColor ? pageColor : "0x000000FF"
+    m.bgFade.blendColor = m.pageBg.color
+    updateBackground()
+    m.bgGradient.visible = bgImageLink <> invalid or heroSectionBgVideo <> invalid
 
     CarouselHelpers.updateZoomRowListHeights(m.rowList, content, m.dummyLabel)
 
@@ -560,4 +585,36 @@ end function
 sub onResume()
     ' Refresh all content. This will make sure playback progress is up to date
     onPropertyChanged()
+end sub
+
+' How far [list]'s content has scrolled up at [focusRow] (its currFocusRow, which moves smoothly
+' between rows). A ZoomRowList scrolls the focused row up to the top, into its zoom padding (see
+' CarouselHelpers.updateZoomRowListHeights), so the rows above it are scrolled out of view.
+function listScrollOffset(list, focusRow) as float
+    rowHeights = list.rowHeight
+    zoomHeights = list.rowZoomHeight
+    if rowHeights = invalid or zoomHeights = invalid or rowHeights.count() = 0 then return 0
+    rowSpacing = list.spacingAfterRow ?? 0
+    topPadding = zoomHeights[0] - rowHeights[0]
+    ' Where each row's top lands when focused, relative to where row 0 starts.
+    offsets = [0]
+    rowTop = 0
+    for i = 1 to rowHeights.count() - 1
+        rowTop += rowHeights[i - 1] + rowSpacing
+        offsets.push(rowTop + topPadding - (zoomHeights[i] - rowHeights[i]))
+    end for
+    if focusRow < 0 then focusRow = 0
+    if focusRow > offsets.count() - 1 then focusRow = offsets.count() - 1
+    index = int(focusRow)
+    if index >= offsets.count() - 1 then return offsets[index]
+    fraction = focusRow - index
+    return offsets[index] + (offsets[index + 1] - offsets[index]) * fraction
+end function
+
+' The background video sits under pageBg and bgImage, which hide it while the page is scrolled (or
+' it isn't playing), and step aside to show it at the top.
+sub updateBackground()
+    videoShowing = m.bgVideo.visible and not m.isScrolled
+    m.pageBg.visible = not videoShowing and (m.isScrolled or m.hasPageColor)
+    m.bgImage.visible = not videoShowing
 end sub
