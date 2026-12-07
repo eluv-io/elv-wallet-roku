@@ -23,8 +23,14 @@ namespace DisplaySettings
         end if
 
         ' Aspect ratio is either not set, or the corresponding thumbnail is not defined.
-        ' Try to find the best thumbnail, but still use the forced ratio if it exists
-        if display?.thumbnail_image_square <> invalid
+        ' Try to find the best thumbnail, but still use the forced ratio if it exists.
+        ' Like tvOS and the website (MediaItemImageUrl in elv-media-wallet), a video prefers landscape over square.
+        if display?.media_type = "Video" and display?.thumbnail_image_landscape <> invalid
+            return {
+                thumbnail: display.thumbnail_image_landscape,
+                aspectRatio: forcedRatio ?? AspectRatio.WIDE
+            }
+        else if display?.thumbnail_image_square <> invalid
             return {
                 thumbnail: display.thumbnail_image_square,
                 aspectRatio: forcedRatio ?? AspectRatio.SQUARE
