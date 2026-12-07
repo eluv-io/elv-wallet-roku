@@ -6,6 +6,8 @@ import "pkg:/components/screens/property/DisplaySettings.bs"
 import "pkg:/components/stores/permissions/PermissionUtil.bs"
 import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/RouterUtils.bs"
+import "pkg:/components/http/apis/PropertyApi.bs"
+import "pkg:/components/stores/permissions/PermissionsResolver.bs"
 namespace CarouselHelpers
     ' Filter tabs, sized like Android's (at 1080p), per their style. See filterTabChips.
     const FILTER_BOX_HEIGHT = 60
@@ -67,6 +69,11 @@ namespace CarouselHelpers
             return
         end if
 
+        if media.type = "collection" and media.media_lists?.count() = 1
+            _onSingleListCollectionClicked(sectionItem, permissionContext, property)
+            return
+        end if
+
         if media.live_video = true
             if not MediaItemUtils.isStartedLive(media)
                 view = CreateObject("roSGNode", "UpcomingVideo")
@@ -106,6 +113,28 @@ namespace CarouselHelpers
         else
             Toast.show("Unsupported media type")
         end if
+    end sub
+
+    ' A collection with a single list acts as if that list was clicked instead. The collection only
+    ' has the list's id, so fetch it, resolve its permissions under the collection's (like MediaGrid
+    ' does for a list's items), and click it.
+    sub _onSingleListCollectionClicked(sectionItem, permissionContext, property)
+        context = { sectionItem: sectionItem, permissionContext: permissionContext, property: property }
+        promises.chain(PropertyApi.getMediaItems(property.id, sectionItem.media.media_lists), context).then(sub(result, context)
+            list = result.json?.contents?[0]
+            if list = invalid
+                Toast.show("Media not found")
+                return
+            end if
+            PermissionResolver.resolvePermissions(list, context.sectionItem.media.permissions._content, context.property.permission_auth_state)
+            listItem = {}
+            listItem.append(context.sectionItem)
+            listItem.media = list
+            CarouselHelpers.onMediaItemClicked(listItem, context.permissionContext, context.property)
+        end sub).catch(sub(err, context)
+            Logger.log(`Failed to fetch collection's list (id=${context.sectionItem.media.media_lists[0]}): ${err}`)
+            Toast.show("Failed to load media")
+        end sub)
     end sub
 
     ' [withFilterTabs] gives a section whose filter tabs show on the page a row of tabs above its
