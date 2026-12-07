@@ -214,7 +214,17 @@ namespace CarouselHelpers
             end if
 
             headerRow.title = rowTitle
-            hasViewAll = (not ignoreDisplayLimit) and (totalItems > displayLimit or totalItems > SectionConstants.VIEW_ALL_THRESHOLD)
+            ' Same as Android and tvOS: a set display_limit replaces the default threshold, and only
+            ' carousels and grids ever show View All.
+            setLimit = section.display?.display_limit ?? 0
+            displayFormat = section.display?.display_format
+            viewAllThreshold = invalid
+            if displayFormat = "carousel"
+                viewAllThreshold = setLimit > 0 ? setLimit : SectionConstants.VIEW_ALL_THRESHOLD_CAROUSEL
+            else if displayFormat = "grid"
+                viewAllThreshold = setLimit > 0 ? setLimit : SectionConstants.VIEW_ALL_THRESHOLD_GRID
+            end if
+            hasViewAll = (not ignoreDisplayLimit) and viewAllThreshold <> invalid and totalItems > viewAllThreshold
             if hasViewAll
                 ' Drawn next to the row's title (SectionRow), focused through ViewAllFocus.
                 headerRow.update({ viewAllSection: section }, true)
