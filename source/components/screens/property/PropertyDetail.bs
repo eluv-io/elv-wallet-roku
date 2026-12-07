@@ -12,6 +12,7 @@ import "pkg:/components/screens/property/HeroActions.bs"
 import "pkg:/components/screens/property/HeaderLinks.bs"
 import "pkg:/components/utils/CustomBuild.bs"
 import "pkg:/components/utils/Time.bs"
+import "pkg:/components/utils/RichText.bs"
 import "pkg:/components/stores/stores.bs"
 
 const SUPPORTED_ITEM_TYPES = { "media": 1,
@@ -398,18 +399,24 @@ function createHeroSections(section, decorations)
             })
         end if
 
-        if strNotEmpty(item.display?.description)
+        ' Like Android and tvOS: the rich text description where it has any text, otherwise the plain one.
+        richDescription = RichText.parse(item.display?.description_rich_text)
+        description = richDescription?.plain ?? (item.display?.description ?? "").trim()
+        if strNotEmpty(description)
             ' Figure out if Description needs to be focusable or not:
-            ' If it fits without ellipsizing, then there's no need to focus on it
+            ' If it fits without ellipsizing, then there's no need to focus on it.
+            ' Rich text is measured as plain text, which its bold runs make a little wider.
             labelSettings = {
                 "type": "TextItem"
                 fontStyle: "label_24"
-                text: item.display.description
+                text: description
                 width: SectionConstants.TEXT_MAX_WIDTH
                 maxLines: 3
                 wrap: true
             }
             dummyLabel.update(labelSettings)
+            ' Not a Label field: TextItem draws it instead of [text] (see TextItem.bs)
+            if richDescription <> invalid then labelSettings.richText = richDescription.markup
             ' Calling boundingRect() triggers some measuring logic in the label
             ' and [isTextEllipsized] will have a correct value only after calling it, so do that first
             height = dummyLabel.boundingRect().height

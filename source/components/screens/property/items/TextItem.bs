@@ -1,16 +1,42 @@
 import "pkg:/components/utils/Time.bs"
 import "pkg:/components/screens/property/rows/row_util.bs"
+import "pkg:/components/utils/RichText.bs"
 
 sub init()
     m.label = m.top.findNode("label")
 end sub
 
 sub onContentChanged()
-    ' [content] includes all the Label fields like text/maxLines/fontStyle etc
-    m.label.setFields(m.top.content)
+    ' [content] includes all the Label fields like text/maxLines/fontStyle etc, and optionally [richText]: markup
+    ' from RichText.parse, drawn by a MultiStyleLabel in place of the plain label.
+    content = {}
+    content.append(m.top.content)
+    markup = content.richText
+    content.delete("richText")
+    content.delete("type")
+    if markup <> invalid
+        if m.richLabel = invalid
+            m.richLabel = m.top.createChild("MultiStyleLabel")
+        end if
+        fontStyle = content.fontStyle ?? ""
+        content.delete("fontStyle")
+        content.text = markup
+        m.richLabel.drawingStyles = RichText.drawingStyles(fontStyle)
+        m.richLabel.setFields(content)
+        m.label.visible = false
+        m.richLabel.visible = true
+    else
+        m.label.setFields(content)
+        m.label.visible = true
+        if m.richLabel <> invalid then m.richLabel.visible = false
+    end if
 end sub
 
 sub onSizeChanged()
-    m.label.width = m.top.width
-    m.label.height = m.top.height
+    for each label in [m.label, m.richLabel]
+        if label <> invalid
+            label.width = m.top.width
+            label.height = m.top.height
+        end if
+    end for
 end sub

@@ -1,3 +1,6 @@
+import "pkg:/components/utils/FontStyles.bs"
+import "pkg:/components/utils/str.bs"
+
 namespace RichText
     ' Even when Roku does support some formatting tags, it never supports nested tags, so it's just easier to remove everything and not support any rich text formatting
     function stripFormatting(text as dynamic) as string
@@ -11,6 +14,158 @@ namespace RichText
         regex = CreateObject("roRegex", "<\/?[a-z0-9]+>", "i")
         text = regex.replaceAll(text, "")
 
+        return text
+    end function
+
+    ' Like Android's toBoldItalicAnnotated and tvOS's boldItalicFromHTML: parses rich text HTML keeping only its bold
+    ' and italic, so its own fonts, colors and sizes don't override ours. Paragraphs are separated by a blank line,
+    ' runs of blank lines (from empty paragraphs) collapse into one, and the text is trimmed.
+    ' Returns { plain, markup } (markup for a MultiStyleLabel with "b", "i" and "bi" drawingStyles, see
+    ' drawingStyles()), or invalid when there's no text.
+    function parse(html) as dynamic
+        if not strNotEmpty(html) then return invalid
+
+        ' One entry per character, so line breaks can be normalized across bold/italic runs.
+        chars = []
+        styles = []
+        boldDepth = 0
+        italicDepth = 0
+        whitespace = createObject("roRegex", "\s+", "")
+        tagName = createObject("roRegex", "^<\s*(/?)\s*([a-zA-Z0-9]+)", "")
+        tokens = createObject("roRegex", "<[^>]*>|[^<]+", "").matchAll(html)
+        for each token in tokens
+            token = token[0]
+            if token.left(1) = "<"
+                match = tagName.match(token)
+                if match.count() < 3 then continue for
+                closing = match[1] = "/"
+                tag = LCase(match[2])
+                if tag = "b" or tag = "strong"
+                    boldDepth += closing ? -1 : 1
+                    if boldDepth < 0 then boldDepth = 0
+                else if tag = "i" or tag = "em"
+                    italicDepth += closing ? -1 : 1
+                    if italicDepth < 0 then italicDepth = 0
+                else if tag = "br"
+                    _append(chars, styles, chr(10), _style(boldDepth, italicDepth))
+                else if _isBlock(tag)
+                    _append(chars, styles, chr(10) + chr(10), _style(boldDepth, italicDepth))
+                end if
+            else
+                ' Like HTML: whitespace collapses into a space.
+                text = whitespace.replaceAll(_decodeEntities(token), " ")
+                _append(chars, styles, text, _style(boldDepth, italicDepth))
+            end if
+        end for
+
+        ' Drop spaces around line breaks, then collapse blank lines.
+        kept = []
+        for i = 0 to chars.count() - 1
+            c = chars[i]
+            if c = " " and (_neighborIsNewline(chars, i, -1) or _neighborIsNewline(chars, i, 1)) then continue for
+            kept.push({ c: c, s: styles[i] })
+        end for
+        collapsed = []
+        newlines = 0
+        for each entry in kept
+            if entry.c = chr(10)
+                newlines += 1
+                if newlines > 2 then continue for
+            else
+                newlines = 0
+            end if
+            collapsed.push(entry)
+        end for
+        ' Trim
+        first = 0
+        while first < collapsed.count() and _isSpace(collapsed[first].c)
+            first += 1
+        end while
+        last = collapsed.count() - 1
+        while last >= first and _isSpace(collapsed[last].c)
+            last -= 1
+        end while
+        if first > last then return invalid
+
+        plain = ""
+        markup = ""
+        styleOfRun = ""
+        runText = ""
+        for i = first to last
+            entry = collapsed[i]
+            plain += entry.c
+            if entry.s <> styleOfRun
+                markup += _wrap(runText, styleOfRun)
+                runText = ""
+                styleOfRun = entry.s
+            end if
+            runText += entry.c
+        end for
+        markup += _wrap(runText, styleOfRun)
+        return { plain: plain, markup: markup }
+    end function
+
+    ' MultiStyleLabel drawingStyles for parse()'s markup: [fontStyle] (a FontStyles name) for regular text, its size
+    ' in bold for bold. Italic has no font of its own yet (the app only ships upright Inter), so it's drawn upright.
+    function drawingStyles(fontStyle as string, color = "#FFFFFFFF" as string) as object
+        font = FontStyles.getFontForStyle(fontStyle)
+        bold = "pkg:/fonts/inter_bold.ttf"
+        return {
+            "default": { fontUri: font.uri, fontSize: font.size, color: color }
+            "b": { fontUri: bold, fontSize: font.size, color: color }
+            "i": { fontUri: font.uri, fontSize: font.size, color: color }
+            "bi": { fontUri: bold, fontSize: font.size, color: color }
+        }
+    end function
+
+    function _style(boldDepth, italicDepth) as string
+        style = ""
+        if boldDepth > 0 then style += "b"
+        if italicDepth > 0 then style += "i"
+        return style
+    end function
+
+    function _wrap(text, style) as string
+        if text = "" or style = "" then return text
+        return `<${style}>${text}</${style}>`
+    end function
+
+    sub _append(chars, styles, text, style)
+        for i = 0 to len(text) - 1
+            chars.push(text.mid(i, 1))
+            styles.push(style)
+        end for
+    end sub
+
+    function _isBlock(tag) as boolean
+        return tag = "p" or tag = "div" or tag = "li" or tag = "ul" or tag = "ol" or tag = "blockquote" or (tag.left(1) = "h" and len(tag) = 2)
+    end function
+
+    function _neighborIsNewline(chars, i, direction) as boolean
+        j = i + direction
+        while j >= 0 and j < chars.count() and chars[j] = " "
+            j += direction
+        end while
+        return j >= 0 and j < chars.count() and chars[j] = chr(10)
+    end function
+
+    function _isSpace(c) as boolean
+        return c = " " or c = chr(10)
+    end function
+
+    function _decodeEntities(text as string) as string
+        if text.instr("&") < 0 then return text
+        named = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": chr(34), "&#39;": "'", "&apos;": "'", "&nbsp;": " " }
+        for each entity in named
+            text = text.replace(entity, named[entity])
+        end for
+        numeric = createObject("roRegex", "&#(x?)([0-9a-fA-F]+);", "")
+        match = numeric.match(text)
+        while match.count() = 3
+            code = match[1] = "x" ? val(match[2], 16) : val(match[2], 10)
+            text = text.replace(match[0], chr(code))
+            match = numeric.match(text)
+        end while
         return text
     end function
 end namespace
