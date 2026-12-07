@@ -126,6 +126,10 @@ namespace CarouselHelpers
         dummyLabel.text = "A"
         ' Like tvOS. Added after measuring so the shared dummyLabel isn't left aligned differently, and always set
         ' because card nodes are recycled.
+        ' section.display.justification (aligning the section itself, like Android and tvOS) is left
+        ' unsupported on purpose: ZoomRowList always lays a row's items out from its left edge, with
+        ' no horizontal offset or alignment per row, so cards can't be centered or right-aligned
+        ' without faking it (e.g. padding the first card).
         justification = LCase(section.display?.text_justification ?? "")
         titleLabelSettings.horizAlign = justification = "right" or justification = "center" ? justification : "left"
         titleBlockHeight = dummyLabel.boundingRect().height + SectionConstants.CAROUSEL_CARD_TITLE_TOP_PADDING + SectionConstants.CAROUSEL_CARD_TITLE_BOTTOM_PADDING
