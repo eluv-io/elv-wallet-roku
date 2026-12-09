@@ -592,7 +592,7 @@ namespace CarouselHelpers
         isPortrait = rowAspectRatio = AspectRatio.POSTER
         size = LCase(cardSize ?? "")
         if size = "extra_small" then return isPortrait ? 294 : 171
-        if size = "small" then return isPortrait ? 348 : 201
+        if size = "small" then return isPortrait ? 348 : 222
         ' No design dimensions for extra_large yet, render it as large
         if size = "large" or size = "extra_large" then return isPortrait ? 486 : 279
         return isPortrait ? 399 : 234 ' medium (server sends "") / default
