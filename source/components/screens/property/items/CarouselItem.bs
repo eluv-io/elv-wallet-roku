@@ -54,6 +54,7 @@ sub onContentChanged()
     content = m.top.content
     sectionItem = content.item
     m.theme = content.cardTheme
+    m.isMedia = sectionItem.media <> invalid
 
     media = sectionItem.media
     if media <> invalid
@@ -110,15 +111,19 @@ sub onFocusPercentChanged()
         m.lockedScrim.opacity = focusPercent
     else
         m.dim.opacity = UNFOCUSED_DIM * (1 - focusPercent)
-        m.sheen.opacity = focusPercent
-        m.scrim.opacity = focusPercent
+        ' Like tvOS and the web, only media items draw over their art on focus. Page and Property
+        ' links just light up, and get the ring.
+        m.sheen.opacity = m.isMedia = true ? focusPercent : 0
+        m.scrim.opacity = m.isMedia = true ? focusPercent : 0
         m.lockedScrim.opacity = 0
     end if
     if m.theme <> invalid then CardThemes.setProgress(m.theme, m.themeNodes, focusPercent)
     m.ring.opacity = focusPercent
-    m.overlay.opacity = focusPercent
+    ' Locked cards always show their CTA on focus.
+    showsOverlay = m.isMedia = true or m.locked = true
+    m.overlay.opacity = showsOverlay ? focusPercent : 0
     ' Focus draws the title over the card, so the copy below it would be a duplicate.
-    m.title.opacity = m.metaTitle.visible ? 1 - focusPercent : 1
+    m.title.opacity = showsOverlay and m.metaTitle.visible ? 1 - focusPercent : 1
 
     m.video_icon.opacity = isVideo() ? 1 - focusPercent : 0
 end sub
