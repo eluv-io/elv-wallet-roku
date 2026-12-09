@@ -8,6 +8,9 @@
         <!-- Secondary chips sit on a transparent background until selected or focused. -->
         <field id="secondary" type="boolean" value="false" onChange="updateVisuals" />
         <field id="selected" type="boolean" value="false" onChange="updateVisuals" />
+        <!-- The card theme an image chip is dressed in (see CardThemes), or empty. Selected chips
+             wear its focused half. -->
+        <field id="cardTheme" type="assocArray" onChange="layoutTheme" />
         <!-- The chip's measured size. Width changes once an image loads, so the row re-lays out. -->
         <field id="chipHeight" type="float" />
         <field id="chipWidth" type="float" />
@@ -15,6 +18,16 @@
     <children>
         <Poster id="bg" uri="pkg:/images/rounded/$$RES$$.9.png" />
         <TvLabel id="label" fontStyle="label_37" />
-        <Poster id="image" visible="false" />
+        <!-- An image chip, with its card theme's border behind it, and background inside it.
+             Laid out like CarouselItem's. -->
+        <Poster id="borderShape" loadDisplayMode="scaleToFill" visible="false" />
+        <Rectangle id="borderRect" visible="false" />
+        <Group id="art" visible="false">
+            <MaskGroup id="mask">
+                <Group id="inactiveBackground" />
+                <Group id="activeBackground" />
+                <Poster id="image" />
+            </MaskGroup>
+        </Group>
     </children>
 </component>

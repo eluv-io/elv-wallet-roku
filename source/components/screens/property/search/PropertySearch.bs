@@ -122,6 +122,7 @@ sub bindPrimaryRow()
     values = m.primaryFilter?.values ?? []
     m.primaryFilters.visible = values.count() > 0
     if m.primaryFilters.visible
+        m.primaryFilters.cardTheme = CardThemes.primaryFilterTheme(m.top.property) ?? {}
         m.primaryFilters.filter = m.primaryFilter
         m.primaryFilters.selectedValue = m.selectedPrimary
     end if
@@ -133,6 +134,9 @@ sub bindSecondaryRow()
     wasFocused = m.secondaryFilters.isInFocusChain()
     m.secondaryFilters.visible = m.primaryFilters.visible and values.count() > 0
     if m.secondaryFilters.visible
+        ' Each primary value themes its own secondary row. The server's value for "All" is empty.
+        primaryValue = m.selectedPrimary = SearchFilters.ALL ? "" : m.selectedPrimary
+        m.secondaryFilters.cardTheme = CardThemes.secondaryFilterTheme(m.top.property, primaryValue) ?? {}
         m.secondaryFilters.filter = m.secondaryFilter
         m.secondaryFilters.selectedValue = m.selectedSecondary
     else if wasFocused

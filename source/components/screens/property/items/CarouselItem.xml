@@ -13,11 +13,25 @@
         <field id="rowListHasFocus" type="boolean" onChange="onFocusPercentChanged" />
     </interface>
     <children>
-        <!-- The mask rounds the card's corners. The art and everything drawn over it live
+        <!-- A card theme's border: the card's shape, filled with the border color, behind the
+        art. The art shrinks to leave it showing around its edge (see layoutTheme). The shape
+        is the mask bitmap tinted, or a Rectangle for square corners. -->
+        <Poster id="borderShape" loadDisplayMode="scaleToFill" visible="false" />
+        <Rectangle id="borderRect" visible="false" />
+
+        <!-- The mask gives the card its shape. The art and everything drawn over it live
         inside; the ring and the locked stroke are drawn on the same outline outside it.
         Every card is a MaskGroup with several layers - more GPU work than a flat overlay. Smooth
-        on an Express 4K; worth checking fast scrolling on the slowest supported devices. -->
+        on an Express 4K; worth checking fast scrolling on the slowest supported devices.
+        The group around it shrinks the card to make room for a theme's border. -->
+        <Group id="art">
         <MaskGroup id="mask">
+            <!-- A card theme's background, behind the art: its unfocused half, with the focused
+            half fading in over it. -->
+            <Group id="themeBackground">
+                <Group id="inactiveBackground" />
+                <Group id="activeBackground" />
+            </Group>
             <Poster id="image" />
             <!-- Unfocused cards sit slightly dimmed (black@0.2) so focus reads as the card
             lighting up. Locked cards keep a flat black@0.7 instead, focused or not. -->
@@ -44,7 +58,44 @@
                 loadDisplayMode="scaleToFill"
                 opacity="0.0"
             />
+            <!-- Inside the mask, so a circular card clips the metadata to its shape. -->
+            <Rectangle id="overlay" color="#00000000" opacity="0.0">
+                <TvLabel
+                    id="purchaseOptionsLabel"
+                    visible="false"
+                    fontStyle="24_bold"
+                    text="VIEW PURCHASE OPTIONS"
+                    wrap="true"
+                    lineSpacing="0"
+                />
+                <TvLabel
+                    id="metaHeaders"
+                    fontStyle="15_medium"
+                    maxlines="1"
+                    color="#B3B3B3"
+                    wrap="true"
+                />
+                <TvLabel
+                    id="metaTitle"
+                    fontStyle="24_medium"
+                    maxlines="1"
+                    wrap="true"
+                />
+                <TvLabel
+                    id="metaSubtitle"
+                    fontStyle="21_medium"
+                    maxlines="1"
+                    wrap="true"
+                    color="#818590"
+                />
+            </Rectangle>
+
+            <PlaybackProgressBar
+                id="playbackProgressBar"
+                height="9"
+            />
         </MaskGroup>
+        </Group>
 
         <Poster
             id="video_icon"
@@ -64,42 +115,6 @@
                 color="#FFFFFF"
             />
         </Group>
-
-        <Rectangle id="overlay" color="#00000000" opacity="0.0">
-            <TvLabel
-                id="purchaseOptionsLabel"
-                visible="false"
-                fontStyle="24_bold"
-                text="VIEW PURCHASE OPTIONS"
-                wrap="true"
-                lineSpacing="0"
-            />
-            <TvLabel
-                id="metaHeaders"
-                fontStyle="15_medium"
-                maxlines="1"
-                color="#B3B3B3"
-                wrap="true"
-            />
-            <TvLabel
-                id="metaTitle"
-                fontStyle="24_medium"
-                maxlines="1"
-                wrap="true"
-            />
-            <TvLabel
-                id="metaSubtitle"
-                fontStyle="21_medium"
-                maxlines="1"
-                wrap="true"
-                color="#818590"
-            />
-        </Rectangle>
-
-        <PlaybackProgressBar
-            id="playbackProgressBar"
-            height="9"
-        />
 
         <Poster
             id="lockedStroke"

@@ -96,6 +96,12 @@ function getPropertyById(propertyId, skipCache = false)
     end function).toPromise()
 end function
 
+' A page already fetched (or the main page of a Property fetched for Discover), or invalid.
+' [params] is { propertyId, pageId }.
+function getCachedPage(params)
+    return m.pageMap[params.propertyId]?.lookup?(params.pageId)
+end function
+
 function getPageById(property, pageId)
     cachedPage = m.pageMap[property.id]?.lookup?(pageId)
     if cachedPage <> invalid

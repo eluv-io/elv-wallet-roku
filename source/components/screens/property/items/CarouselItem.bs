@@ -7,6 +7,7 @@ import "pkg:/components/stores/permissions/PermissionUtil.bs"
 import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/UrlUtil.bs"
 import "pkg:/components/utils/PixelUtil.bs"
+import "pkg:/components/screens/property/CardThemes.bs"
 
 ' Bottom share of the card the focus scrim covers.
 const FOCUS_SCRIM_HEIGHT = 0.64
@@ -22,6 +23,10 @@ sub init()
     m.title = m.top.findNode("title")
 
     m.mask = m.top.findNode("mask")
+    m.themeNodes = {}
+    for each id in ["art", "mask", "borderShape", "borderRect", "inactiveBackground", "activeBackground"]
+        m.themeNodes[id] = m.top.findNode(id)
+    end for
     m.dim = m.top.findNode("dim")
     m.sheen = m.top.findNode("sheen")
     m.scrim = m.top.findNode("scrim")
@@ -48,6 +53,7 @@ end sub
 sub onContentChanged()
     content = m.top.content
     sectionItem = content.item
+    m.theme = content.cardTheme
 
     media = sectionItem.media
     if media <> invalid
@@ -108,6 +114,7 @@ sub onFocusPercentChanged()
         m.scrim.opacity = focusPercent
         m.lockedScrim.opacity = 0
     end if
+    if m.theme <> invalid then CardThemes.setProgress(m.theme, m.themeNodes, focusPercent)
     m.ring.opacity = focusPercent
     m.overlay.opacity = focusPercent
     ' Focus draws the title over the card, so the copy below it would be a duplicate.
@@ -142,7 +149,11 @@ sub setupDisplaySettings(display, titleLabelSettings)
     image.height -= image.height mod 3
     m.overlay.width = image.width
     m.overlay.height = image.height
+    m.circular = CardThemes.isCircular(m.theme, DisplaySettings.getThumbnailAndRatio(display)?.aspectRatio)
     layoutFocusTreatment(image.width, image.height)
+    ' A theme with a border draws it in place of the focus ring.
+    m.ring.visible = CardThemes.borderWidth(m.theme) = 0
+    CardThemes.layout(m.theme, m.themeNodes, image.width, image.height)
     updateOverlayTexts(display)
     ' Text padding depends on if this is a Wide or not
     textPadding = (image.width / image.height) > 1 ? 19 : 12
@@ -164,8 +175,16 @@ end sub
 
 ' Sizes the mask and everything drawn over the art to the card's image.
 sub layoutFocusTreatment(width, height)
-    m.mask.maskUri = maskUriFor(width / height)
+    if m.theme <> invalid
+        m.mask.maskUri = CardThemes.maskUri(m.theme, m.circular, width / height)
+        ringUri = CardThemes.ringUri(m.theme, m.circular)
+    else
+        m.mask.maskUri = maskUriFor(width / height)
+        ringUri = "pkg:/images/card_ring.9.png"
+    end if
     m.mask.maskSize = [width, height]
+    m.ring.uri = ringUri
+    m.lockedStroke.uri = ringUri
 
     ' The dim Rectangle rasterizes short of the Poster on its right and bottom edges, even
     ' when both report identical bounds, leaving an undimmed 1px sliver of image. The gap is
@@ -295,8 +314,13 @@ sub updateLiveVideoTag(media)
         node.height = height
     end for
 
-    ' Place tag in the top right corner
-    tag.translation = [m.image.width - width - TAG_INSET, TAG_INSET]
+    if m.circular = true
+        ' The top right corner is clipped away from a circle.
+        tag.translation = [(m.image.width - width) / 2, TAG_INSET]
+    else
+        ' Place tag in the top right corner
+        tag.translation = [m.image.width - width - TAG_INSET, TAG_INSET]
+    end if
 end sub
 
 function getStartTimeString(media)

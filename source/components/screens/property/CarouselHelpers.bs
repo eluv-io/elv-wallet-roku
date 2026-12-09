@@ -8,6 +8,7 @@ import "pkg:/components/utils/NftOps.bs"
 import "pkg:/components/utils/RouterUtils.bs"
 import "pkg:/components/http/apis/PropertyApi.bs"
 import "pkg:/components/stores/permissions/PermissionsResolver.bs"
+import "pkg:/components/screens/property/CardThemes.bs"
 namespace CarouselHelpers
     ' Filter tabs, sized like Android's (at 1080p), per their style. See filterTabChips.
     const FILTER_BOX_HEIGHT = 60
@@ -172,6 +173,9 @@ namespace CarouselHelpers
             rowHeight = _cardImageHeight(section.display?.card_size, _rowAspectRatio(section)) + titleBlockHeight
         end if
 
+        ' Banners keep their own look.
+        cardTheme = isBannerSection ? invalid : CardThemes.resolve(m.top.property, parentPermissionContext?.pageId, section)
+
         itemNodes = []
         displayLimit = (ignoreDisplayLimit or isBannerSection) ? 0 : section.display?.display_limit ?? 0
         for each item in section.content
@@ -183,7 +187,7 @@ namespace CarouselHelpers
             if strNotEmpty(section.display.aspect_ratio)
                 item.display.aspect_ratio = section.display.aspect_ratio
             end if
-            node = createCarouselItemNode(item, rowHeight, isBannerSection, titleLabelSettings, dummyLabel)
+            node = createCarouselItemNode(item, rowHeight, isBannerSection, titleLabelSettings, dummyLabel, cardTheme)
             if node <> invalid
                 itemNodes.push(node)
             end if
@@ -416,7 +420,7 @@ namespace CarouselHelpers
     end function
 
     ' Returns a node for [item] if it needs to be rendered, or [invalid] otherwise
-    function createCarouselItemNode(item, rowHeight, isBannerSection, titleLabelSettings, dummyLabel)
+    function createCarouselItemNode(item, rowHeight, isBannerSection, titleLabelSettings, dummyLabel, cardTheme)
         bannerImageLink = isBannerSection ? item.banner_image : invalid
 
         if isBannerSection and bannerImageLink = invalid
@@ -441,7 +445,7 @@ namespace CarouselHelpers
                 ratio = _calcMediaItemRatio(display, rowHeight, dummyLabel)
             end if
             result.update({
-                aa: { "type": "CarouselItem", item: item, titleLabelSettings: titleLabelSettings },
+                aa: { "type": "CarouselItem", item: item, titleLabelSettings: titleLabelSettings, cardTheme: cardTheme },
                 aspectRatio: ratio
             }, true)
         else if false

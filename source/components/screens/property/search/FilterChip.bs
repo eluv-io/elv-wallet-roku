@@ -1,6 +1,7 @@
 import "pkg:/components/utils/NodeUtil.bs"
 import "pkg:/components/utils/str.bs"
 import "pkg:/components/screens/property/search/SearchFilters.bs"
+import "pkg:/components/screens/property/CardThemes.bs"
 
 ' A chip renders as its image when it's given one, and as a text pill otherwise. Nothing hands
 ' one an image while SearchFilters' IMAGE_FILTERS flag is off, so the image path below is dormant
@@ -18,6 +19,10 @@ sub init()
     m.label = m.top.findNode("label")
     m.image = m.top.findNode("image")
     observe(m.image, "loadStatus", onImageLoaded)
+    m.themeNodes = {}
+    for each id in ["art", "mask", "borderShape", "borderRect", "inactiveBackground", "activeBackground"]
+        m.themeNodes[id] = m.top.findNode(id)
+    end for
 
     m.top.focusable = true
     observe(m.top, "focusedChild", updateVisuals)
@@ -32,7 +37,7 @@ end sub
 sub onImageUriChanged()
     isImage = strNotEmpty(m.top.imageUri)
     m.image.uri = m.top.imageUri
-    m.image.visible = isImage
+    m.themeNodes.art.visible = isImage
     m.label.visible = not isImage
     updateVisuals()
     measure()
@@ -42,7 +47,26 @@ sub onImageLoaded()
     if m.image.loadStatus <> "ready" or m.image.bitmapHeight = 0 then return
     m.image.height = SearchFilters.IMAGE_HEIGHT
     m.image.width = cint(SearchFilters.IMAGE_HEIGHT * (m.image.bitmapWidth / m.image.bitmapHeight))
+    layoutTheme()
     measure()
+end sub
+
+' Filters don't declare an aspect ratio the way section items do, so the chip takes the shape of
+' its own image, and only a square one gets circled.
+sub layoutTheme()
+    theme = m.top.cardTheme
+    if theme?.count() = 0 then theme = invalid
+    width = m.image.width
+    height = m.image.height
+    if theme = invalid or width = 0 or height = 0
+        m.themeNodes.mask.maskUri = ""
+    else
+        circular = theme.circularize = true and Abs(width - height) < 1
+        m.themeNodes.mask.maskUri = CardThemes.maskUri(theme, circular, width / height)
+        m.themeNodes.mask.maskSize = [width, height]
+    end if
+    CardThemes.layout(theme, m.themeNodes, width, height)
+    updateVisuals()
 end sub
 
 sub measure()
@@ -70,6 +94,8 @@ sub updateVisuals()
     lit = m.top.selected or focused
 
     if strNotEmpty(m.top.imageUri)
+        theme = m.top.cardTheme
+        if theme?.count() > 0 then CardThemes.setProgress(theme, m.themeNodes, lit ? 1 : 0)
         m.top.opacity = lit ? 1 : CHIP_IMAGE_DIM_OPACITY
         scale = focused ? CHIP_FOCUS_SCALE : 1
         m.top.scale = [scale, scale]

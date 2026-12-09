@@ -1,0 +1,227 @@
+import "pkg:/components/utils/AspectRatio.bs"
+import "pkg:/components/utils/str.bs"
+import "pkg:/components/stores/stores.bs"
+
+' Card themes: a Property defines its themes once, in styling.card_themes, and they're referenced by
+' id from the Property, its Pages and its Sections. A theme sets the card's corner radius, circles
+' square cards, paints a solid or gradient background behind the image, and draws a border that
+' takes the focus ring's place. Each theme has an "active" (focused) and "inactive" half. Same as
+' tvOS's CardTheme and the web's CardThemeUtil.
+'
+' The desaturate effect isn't supported: Roku can't greyscale an image.
+namespace CardThemes
+    ' The theme for [section]'s cards on page [pageId]. The Property defines a default theme, which a
+    ' Page can override, which a Section can override. Empty ids count as unset.
+    function resolve(property, pageId, section)
+        page = invalid
+        if property <> invalid and strNotEmpty(pageId)
+            if pageId = property.main_page?.id
+                page = property.main_page
+            else
+                page = stores.propertyStore()@.getCachedPage({ propertyId: property.id, pageId: pageId })
+            end if
+        end if
+        id = section?.display?.card_theme_id
+        if strNullOrEmpty(id) then id = page?.card_theme_id
+        if strNullOrEmpty(id) then id = property?.card_theme_id
+        return byId(property, id)
+    end function
+
+    ' One of the Property's themes. Search filters name a theme directly rather than inheriting one.
+    function byId(property, id)
+        if strNullOrEmpty(id) then return invalid
+        return property?.styling?.card_themes?.lookup?(id)
+    end function
+
+    ' The theme for the Property's primary search filters.
+    function primaryFilterTheme(property)
+        return byId(property, property?.search?.primary_filter_card_theme_id)
+    end function
+
+    ' The theme for the secondary filters under the primary value [primaryValue] (as the server
+    ' sends it: empty for "All"). Each primary value themes its own secondary row.
+    function secondaryFilterTheme(property, primaryValue)
+        for each option in property?.search?.filter_options ?? []
+            if (option?.primary_filter_value ?? "") = primaryValue
+                return byId(property, option.secondary_filter_card_theme_id)
+            end if
+        end for
+        return invalid
+    end function
+
+    ' Only square cards get circled: any other aspect ratio would turn into an ellipse.
+    function isCircular(theme, ratio) as boolean
+        return theme?.circularize = true and ratio = AspectRatio.SQUARE
+    end function
+
+    ' "none" (the default), "subtle" or "curved".
+    function radiusName(theme) as string
+        radius = LCase(theme?.border_radius ?? "")
+        if radius = "subtle" or radius = "curved" then return radius
+        return "none"
+    end function
+
+    ' The mask that clips a card of [ratio] to the theme's shape, or "" for square corners. Like the
+    ' default masks, they're drawn at medium card sizes and stretched to the card, so pick the one
+    ' closest to its shape, or the corners come out as ellipses.
+    function maskUri(theme, circular as boolean, ratio) as string
+        if circular then return "pkg:/images/card_mask_circle.png"
+        radius = radiusName(theme)
+        if radius = "none" then return ""
+        shape = "square"
+        if ratio > 1.3
+            shape = "wide"
+        else if ratio < 0.85
+            shape = "poster"
+        end if
+        return `pkg:/images/card_mask_${shape}_${radius}.png`
+    end function
+
+    ' The focus ring (and locked stroke) that follows the theme's shape.
+    function ringUri(theme, circular as boolean) as string
+        if circular then return "pkg:/images/card_ring_circle.png"
+        return `pkg:/images/card_ring_${radiusName(theme)}.9.png`
+    end function
+
+    ' The theme's border width, or 0 when it leaves the card to the app's focus ring.
+    function borderWidth(theme) as float
+        width = theme?.border_width ?? 0
+        if width < 0 then return 0
+        return width
+    end function
+
+    ' The border color, partway ([progress]) from the unfocused half to the focused one.
+    function borderColor(theme, progress as float) as string
+        inactive = _rgba(theme?.inactive?.border_color, 1) ?? [255, 255, 255, 1]
+        active = _rgba(theme?.active?.border_color, 1) ?? [255, 255, 255, 1]
+        mixed = []
+        for i = 0 to 3
+            mixed.push(inactive[i] + (active[i] - inactive[i]) * progress)
+        end for
+        return _hex(mixed)
+    end function
+
+    ' Dresses a card in [theme]: its background behind the art, and its border. [nodes] are the
+    ' card's { art, mask, borderShape, borderRect, inactiveBackground, activeBackground } (see
+    ' CarouselItem.xml), with the mask already shaped for a [width]x[height] card.
+    '
+    ' A border is drawn as a stroke centered on the card's outline, like tvOS's: half of it outside
+    ' the card, and half of it inside, where the art shrinks out of its way. It's the card's shape
+    ' filled with the border color, behind the art: the mask bitmap tinted (it's a white shape), or
+    ' a Rectangle for square corners.
+    sub layout(theme, nodes, width as float, height as float)
+        border = borderWidth(theme)
+        maskUri = nodes.mask.maskUri
+        nodes.borderShape.visible = border > 0 and maskUri <> ""
+        nodes.borderRect.visible = border > 0 and maskUri = ""
+        if border > 0
+            nodes.borderShape.uri = maskUri
+            for each node in [nodes.borderShape, nodes.borderRect]
+                node.update({ width: width + border, height: height + border, translation: [-border / 2, -border / 2] })
+            end for
+            nodes.art.scaleRotateCenter = [width / 2, height / 2]
+            nodes.art.scale = [(width - border) / width, (height - border) / height]
+        else
+            nodes.art.scale = [1, 1]
+        end if
+        drawBackground(nodes.inactiveBackground, theme, false, width, height)
+        drawBackground(nodes.activeBackground, theme, true, width, height)
+    end sub
+
+    ' Shows a card laid out by [layout] [progress] of the way from its theme's unfocused half to
+    ' its focused one.
+    sub setProgress(theme, nodes, progress as float)
+        nodes.activeBackground.opacity = progress
+        color = borderColor(theme, progress)
+        nodes.borderShape.blendColor = color
+        nodes.borderRect.color = color
+    end sub
+
+    ' Draws the background of one half of a theme ([focused] or not) into [parent], sized
+    ' [width]x[height], replacing whatever it held.
+    '
+    ' Nothing may overhang the card: the mask only shapes what's inside its bounds, and clipping
+    ' (clippingRect) a group inside it, or around it, takes it out of the mask. So a gradient isn't a
+    ' rotated ramp. CSS spreads a gradient so its ends land on opposite corners of the card, which
+    ' makes a point's position along it a weighted sum of how far across and how far down the card
+    ' it is, with weights adding up to 1. card_gradients holds that ramp for 1/16 steps of the
+    ' weights, which stretches over the card exactly as it is (or turned around).
+    '
+    ' Both a solid background and a gradient's first color fill the card, with the gradient's
+    ' second color fading in over it. That matches CSS wherever the first color is opaque or clear.
+    sub drawBackground(parent, theme, focused as boolean, width as float, height as float)
+        parent.removeChildren(parent.getChildren(-1, 0))
+        state = focused ? theme?.active : theme?.inactive
+        if state = invalid or width <= 0 or height <= 0 then return
+
+        ' A theme that doesn't name a color gets opaque black, like the web.
+        start = _rgba(state.background_color, _opacity(state.background_color_opacity)) ?? [0, 0, 0, _opacity(state.background_color_opacity)]
+        ' A Poster, and not a Rectangle: the mask skips opaque Rectangles.
+        fill = parent.createChild("Poster")
+        fill.update({
+            uri: "pkg:/images/card_gradients/solid.png"
+            loadDisplayMode: "scaleToFill"
+            width: width
+            height: height
+            blendColor: _hex([start[0], start[1], start[2], 1])
+            opacity: start[3]
+        })
+        if LCase(state.background_type ?? "") <> "gradient" then return
+        finish = _rgba(state.background_color_2, _opacity(state.background_color_2_opacity)) ?? [0, 0, 0, _opacity(state.background_color_2_opacity)]
+
+        ' The angle is a CSS angle: the gradient points clockwise from "up".
+        radians = (state.background_gradient_angle ?? 0) * 3.14159265 / 180
+        dx = Sin(radians)
+        dy = -Cos(radians)
+        across = Abs(width * dx)
+        down = Abs(height * dy)
+        steps = CInt(16 * across / (across + down))
+        ' "se" ramps rise toward the bottom right, and "ne" ones toward the top right. Turned around,
+        ' they rise toward the top left and the bottom left.
+        family = (dx >= 0) = (dy >= 0) ? "se" : "ne"
+        poster = parent.createChild("Poster")
+        poster.update({
+            uri: `pkg:/images/card_gradients/${family}_${Right("0" + steps.toStr(), 2)}.png`
+            loadDisplayMode: "scaleToFill"
+            width: width
+            height: height
+            scaleRotateCenter: [width / 2, height / 2]
+            rotation: dx < 0 ? 3.14159265 : 0
+            blendColor: _hex([finish[0], finish[1], finish[2], 1])
+            opacity: finish[3]
+        })
+    end sub
+
+    ' Opacities are percentages, and a missing one means fully opaque.
+    function _opacity(percent) as float
+        value = (percent ?? 100) / 100
+        if value < 0 then return 0
+        if value > 1 then return 1
+        return value
+    end function
+
+    ' "#RRGGBB" or "#RRGGBBAA" (the "#" optional) as [r, g, b, a] at [alpha], or invalid when it
+    ' isn't a color. Like tvOS, a color's own alpha multiplies with [alpha].
+    function _rgba(hex, alpha as float)
+        if getInterface(hex, "ifString") = invalid then return invalid
+        digits = hex.trim()
+        if digits.left(1) = "#" then digits = digits.mid(1)
+        if not CreateObject("roRegex", "^([0-9a-f]{6}|[0-9a-f]{8})$", "i").isMatch(digits) then return invalid
+        ownAlpha = 1.0
+        if digits.len() = 8 then ownAlpha = Val(digits.mid(6, 2), 16) / 255
+        return [Val(digits.mid(0, 2), 16), Val(digits.mid(2, 2), 16), Val(digits.mid(4, 2), 16), ownAlpha * alpha]
+    end function
+
+    ' [r, g, b, a] (a from 0 to 1) as a Roku color string.
+    function _hex(rgba) as string
+        result = "#"
+        for i = 0 to 3
+            value = i = 3 ? rgba[i] * 255 : rgba[i]
+            value = cint(value)
+            if value < 0 then value = 0
+            if value > 255 then value = 255
+            result += Right("0" + StrI(value, 16), 2)
+        end for
+        return result
+    end function
+end namespace

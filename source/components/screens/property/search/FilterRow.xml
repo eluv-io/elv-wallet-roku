@@ -7,6 +7,8 @@
         <field id="label" type="string" onChange="onLabelChanged" />
         <!-- Secondary rows style their chips differently. -->
         <field id="secondary" type="boolean" value="false" />
+        <!-- The card theme image chips are dressed in. Set before [filter]. -->
+        <field id="cardTheme" type="assocArray" />
         <!-- The selected value, or "" when nothing is selected. -->
         <field id="selectedValue" type="string" onChange="onSelectedValueChanged" />
         <!-- How much room the row gets before its chips start scrolling. -->

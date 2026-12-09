@@ -27,6 +27,7 @@ sub onFilterChanged()
     for each value in filter?.values ?? []
         chip = m.track.createChild("FilterChip")
         chip.secondary = m.top.secondary
+        chip.cardTheme = m.top.cardTheme
         ' A value without an image falls back to a text chip, even in an image-styled row.
         if isImageStyle and strNotEmpty(value.imageUri)
             chip.imageUri = value.imageUri
